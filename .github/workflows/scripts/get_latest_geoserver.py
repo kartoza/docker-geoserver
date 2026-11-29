@@ -4,7 +4,7 @@ from bs4 import BeautifulSoup
 import sys
 from pathlib import Path
 
-FALLBACK_GEOSERVER_VERSION = "2.28.5"
+FALLBACK_GEOSERVER_VERSION = "2.28.6"
 
 
 def get_latest_geoserver_version():
