@@ -454,7 +454,7 @@ These features are disabled by default and can be enabled with environment varia
 | TELEMETRY_TRACING_ENABLED | false   | Enables OpenTelemetry tracing via the Java agent |
 | TELEMETRY_METRICS_ENABLED | false   | Enables Prometheus JMX metrics exporter          |
 | TELEMETRY_METRICS_PORT    | 12345   | Port exposed for the JMX Prometheus agent        |
-| OTEL_VERSION              | v2.34.0 | Version installed of OpenTelemetry agent         |
+| OTEL_VERSION              | latest release | Build argument. Version of the OpenTelemetry agent to install, e.g. `v2.34.0`; when empty the latest release is fetched at build time |
 | JMX_PROMETHEUS_VERSION    | 1.0.1   | Version installed of JMX Prometheus agent        |
 
 ### Usage Example
