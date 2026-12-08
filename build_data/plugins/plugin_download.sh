@@ -85,6 +85,17 @@ setup_community_plugin_download
 
 # Add OpenTelemetry Java Agent
 setup_open_telemetry(){
+ # Use the latest release unless OTEL_VERSION is given as a build arg
+ if [[ -z "${OTEL_VERSION:-}" ]]; then
+   OTEL_VERSION=$(curl -fsSL \
+     https://api.github.com/repos/open-telemetry/opentelemetry-java-instrumentation/releases/latest \
+     | jq -r '.tag_name')
+ fi
+ if [[ -z "${OTEL_VERSION}" || "${OTEL_VERSION}" == "null" ]]; then
+   echo "Could not resolve the latest OpenTelemetry Java agent version; set the OTEL_VERSION build arg" >&2
+   exit 1
+ fi
+ echo "OpenTelemetry Java agent version: ${OTEL_VERSION}"
  echo "url = \"https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/${OTEL_VERSION}/opentelemetry-javaagent.jar\"" >> /work/curl.cfg
  echo "output = \"/work/telemetry/opentelemetry-javaagent.jar\"" >> /work/curl.cfg
  echo "--fail" >> /work/curl.cfg
