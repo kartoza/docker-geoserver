@@ -76,6 +76,7 @@ ENV OTEL_SERVICE_NAME=geoserver
 #Install extra fonts to use with sld font markers
 RUN set -eux; \
     apt-get update; \
+    apt-get -y upgrade; \
     apt-get -y --no-install-recommends install \
         locales gnupg2 ca-certificates software-properties-common  iputils-ping \
         apt-transport-https  fonts-cantarell fonts-liberation lmodern fonts-aenigma \
