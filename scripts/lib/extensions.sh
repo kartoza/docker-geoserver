@@ -30,6 +30,7 @@ install_plugin() {
 
 generate_community_extensions_config() {
   local cfg_file="${COMMUNITY_PLUGINS_DIR}/curl.cfg"
+  local major community_plugin_version plugin_url
   rm -f "$cfg_file"
 
   for ext in $(echo "${COMMUNITY_EXTENSIONS}" | tr ',' ' '); do
@@ -50,7 +51,13 @@ generate_community_extensions_config() {
         return 1
     fi
 
-    echo "url = \"${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/geoserver-${community_plugin_version}-SNAPSHOT-${ext}.zip\"" >> "$cfg_file"
+    if [[ "${ext}" =~ ^geoserver-[0-9]+\.[0-9]+\.[0-9]+-SNAPSHOT- ]]; then
+      plugin_url="${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/${ext}.zip"
+    else
+      plugin_url="${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/geoserver-${community_plugin_version}-SNAPSHOT-${ext}.zip"
+    fi
+
+    echo "url = \"${plugin_url}\"" >> "$cfg_file"
     echo "output = \"${output_file}\"" >> "$cfg_file"
     echo "--fail" >> "$cfg_file"
     echo "--location" >> "$cfg_file"

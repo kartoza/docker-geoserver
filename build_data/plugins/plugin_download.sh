@@ -141,7 +141,7 @@ download_community_plugins() {
   local retries="${COMMUNITY_PLUGIN_RETRIES:-5}"
   local version_info major
   local community_plugin_version
-  local plugin url destination error_file validation_file curl_status error_message
+  local plugin plugin_name plugin_version url destination error_file validation_file curl_status error_message
   local failed_count=0
   local plugins=()
 
@@ -188,14 +188,20 @@ download_community_plugins() {
     done
   else
     for plugin in "${plugins[@]}"; do
-      # eg geoserver-3.0.4-SNAPSHOT-acl-plugin
-      url="${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/geoserver-${community_plugin_version}-SNAPSHOT-${plugin}.zip"
-      destination="/work/community_plugins/${plugin}.zip"
-      error_file="/tmp/community-plugin-${plugin}.error"
-      validation_file="/tmp/community-plugin-${plugin}.validation"
+      plugin_name="${plugin}"
+      plugin_version="${community_plugin_version}"
+      if [[ "${plugin}" =~ ^geoserver-([0-9]+\.[0-9]+\.[0-9]+)-SNAPSHOT-(.+)$ ]]; then
+        plugin_version="${BASH_REMATCH[1]}"
+        plugin_name="${BASH_REMATCH[2]}"
+      fi
+
+      url="${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/geoserver-${plugin_version}-SNAPSHOT-${plugin_name}.zip"
+      destination="/work/community_plugins/${plugin_name}.zip"
+      error_file="/tmp/community-plugin-${plugin_name}.error"
+      validation_file="/tmp/community-plugin-${plugin_name}.validation"
 
       rm -f "${destination}" "${error_file}" "${validation_file}"
-      echo "Downloading community plugin ${plugin}"
+      echo "Downloading community plugin ${plugin_name}"
 
       set +e
       curl --silent --show-error --fail --location \
@@ -213,7 +219,7 @@ download_community_plugins() {
         rm -f "${destination}"
         error_message="$(tail -n 1 "${error_file}" 2>/dev/null || true)"
         error_message="${error_message:-curl exited with status ${curl_status}}"
-        record_failure "${plugin}" "download failed: ${error_message}"
+        record_failure "${plugin_name}" "download failed: ${error_message}"
         continue
       fi
 
@@ -221,12 +227,12 @@ download_community_plugins() {
         error_message="$(tail -n 1 "${validation_file}" 2>/dev/null || true)"
         error_message="${error_message:-unzip integrity check failed}"
         rm -f "${destination}"
-        record_failure "${plugin}" "ZIP integrity validation failed: ${error_message}"
+        record_failure "${plugin_name}" "ZIP integrity validation failed: ${error_message}"
         continue
       fi
 
       rm -f "${error_file}" "${validation_file}"
-      echo "Community plugin ${plugin} downloaded and verified"
+      echo "Community plugin ${plugin_name} downloaded and verified"
     done
   fi
 
