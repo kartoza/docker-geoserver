@@ -33,7 +33,7 @@ action_password_update() {
     generate_random_string 15
     GEOSERVER_ADMIN_PASSWORD=${RAND}
     echo $GEOSERVER_ADMIN_PASSWORD >${GEOSERVER_DATA_DIR}/security/pass.txt
-    if [[ ${SHOW_PASSWORD} =~ [Tt][Rr][Uu][Ee] ]];then
+    if [[ "${SHOW_PASSWORD,,}" == "true" ]]; then
       echo -e "\e[32m -------------------------------------------------------------------------------- \033[0m"
       echo -e "[Entrypoint] GENERATED GeoServer Random PASSWORD is: \e[1;31m $GEOSERVER_ADMIN_PASSWORD \033[0m"
     fi
@@ -142,7 +142,7 @@ apply_extra_configs() {
 }
 
 show_tomcat_pass(){
-  if [[ ${SHOW_PASSWORD} =~ [Tt][Rr][Uu][Ee] ]] && [[ -f ${GEOSERVER_DATA_DIR}/tomcat_pass.txt ]];then
+  if [[ "${SHOW_PASSWORD,,}" == "true" ]] && [[ -f ${GEOSERVER_DATA_DIR}/tomcat_pass.txt ]]; then
     show_tomcat_pass=$(cat ${GEOSERVER_DATA_DIR}/tomcat_pass.txt)
     echo -e "\e[32m -------------------------------------------------------------------------------- \033[0m"
     echo -e "[Entrypoint] GENERATED GeoServer Random PASSWORD is: \e[1;31m $show_tomcat_pass \033[0m"
@@ -155,7 +155,7 @@ main() {
   init_sources
   setup_install_dir
 
-  if [[ "${USE_DEFAULT_CREDENTIALS}" =~ [Ff][Aa][Ll][Ss][Ee] ]]; then
+  if [[ "${USE_DEFAULT_CREDENTIALS,,}" == "false" ]]; then
     setup_security_env
     password_reset
   fi

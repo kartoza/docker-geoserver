@@ -9,7 +9,7 @@ log4j_logging() {
     if [[ -f "${EXTRA_CONFIG_DIR}/log4j.properties" ]]; then
       envsubst < "${EXTRA_CONFIG_DIR}/log4j.properties" > "${CATALINA_HOME}/log4j.properties"
     else
-      if [[ ${CLUSTERING} =~ [Tt][Rr][Uu][Ee] ]]; then
+      if [[ "${CLUSTERING,,}" == "true" ]]; then
         export LOG_PATH="${CLUSTER_CONFIG_DIR}/geoserver-${HOSTNAME}.log"
       else
         export LOG_PATH="${GEOSERVER_LOG_DIR}/geoserver.log"
@@ -42,7 +42,7 @@ EOF
 geoserver_logging() {
   export GEOSERVER_LOG_SETTINGS_PATH="${GEOSERVER_DATA_DIR}/logging.xml"
 
-  if [[ ${CLUSTERING} =~ [Tt][Rr][Uu][Ee] ]]; then
+  if [[ "${CLUSTERING,,}" == "true" ]]; then
     export LOG_PATH="${CLUSTER_CONFIG_DIR}/geoserver-${HOSTNAME}.log"
   else
     create_dir "${GEOSERVER_LOG_DIR}"
@@ -92,7 +92,7 @@ setup_monitoring_status() {
 }
 
 setup_logging_status() {
-  if [[ ${LOGGING_STDOUT} =~ [Tt][Rr][Uu][Ee] ]]; then
+  if [[ "${LOGGING_STDOUT,,}" == "true" ]]; then
     export CONSOLE_HANDLER_LEVEL
     tomcat_logging
   fi

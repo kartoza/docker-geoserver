@@ -33,7 +33,7 @@ setup_custom_override_crs() {
 ############################################
 
 reset_disk_quota() {
-  [[ "${RECREATE_DISKQUOTA}" =~ [Tt][Rr][Uu][Ee] ]] || return
+  [[ "${RECREATE_DISKQUOTA,,}" == "true" ]] || return
 
   rm -f \
     "${GEOWEBCACHE_CACHE_DIR}/geowebcache-diskquota.xml" \
@@ -92,7 +92,7 @@ EOF
 
 setup_disk_quota() {
 
-  if [[ "${DB_BACKEND}" =~ [Pp][Oo][Ss][Tt][Gg][Rr][Ee][Ss] ]]; then
+  if [[ "${DB_BACKEND,,}" == "postgres" ]]; then
     postgres_ssl_setup
     export DISK_QUOTA_BACKEND=JDBC
     export SSL_PARAMETERS="${PARAMS}"

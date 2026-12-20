@@ -133,7 +133,7 @@ fix_path_ownership() {
 
   [[ -d "$target" ]] || return 0
 
-  if [[ ${VERBOSE_LOGGING} =~ [Tt][Rr][Uu][Ee] ]]; then
+  if [[ "${VERBOSE_LOGGING,,}" == "true" ]]; then
     find "$target" -mindepth 1 \
       \( ! -user "$USER_NAME" -o ! -group "$GEO_GROUP_NAME" \) \
       -exec sh -c '
@@ -159,7 +159,7 @@ gwc_file_perms() {
   GWC_GRP_PERM=$(stat -c '%G' "${GEOWEBCACHE_CACHE_DIR}")
   case "${GEOWEBCACHE_CACHE_DIR}" in ${GEOSERVER_DATA_DIR}/*)
     echo -e " \e[32m [Entrypoint] \033[0m \e[1;31m ${GEOWEBCACHE_CACHE_DIR} \033[0m \e[32m is nested in \033[0m \e[1;31m ${GEOSERVER_DATA_DIR} \033[0m"
-    if [[ ${CHOWN_DATA_DIR} =~ [Tt][Rr][Uu][Ee] ]];then
+    if [[ "${CHOWN_DATA_DIR,,}" == "true" ]]; then
       if [[ ${GEO_USER_PERM} != "${USER_NAME}" ]] &&  [[ ${GEO_GRP_PERM} != "${GEO_GROUP_NAME}"  ]];then
         echo -e "\e[32m [Entrypoint] Changing folder permission for:\033[0m \e[1;31m ${GEOSERVER_DATA_DIR} \033[0m"
         chown -R "${USER_NAME}":"${GEO_GROUP_NAME}" "${GEOSERVER_DATA_DIR}"
@@ -168,13 +168,13 @@ gwc_file_perms() {
     ;;
   *)
     echo -e "\e[1;31m ${GEOWEBCACHE_CACHE_DIR} \033[0m is not nested in \e[1;31m ${GEOSERVER_DATA_DIR} \033[0m"
-    if [[ ${CHOWN_DATA_DIR} =~ [Tt][Rr][Uu][Ee] ]];then
+    if [[ "${CHOWN_DATA_DIR,,}" == "true" ]]; then
       if [[ ${GEO_USER_PERM} != "${USER_NAME}" ]] &&  [[ ${GEO_GRP_PERM} != "${GEO_GROUP_NAME}"  ]];then
         echo -e "\e[32m [Entrypoint] Changing folder permission for:\033[0m \e[1;31m ${GEOSERVER_DATA_DIR} \033[0m"
         chown -R "${USER_NAME}":"${GEO_GROUP_NAME}" "${GEOSERVER_DATA_DIR}"
       fi
     fi
-    if [[ ${CHOWN_GWC_DATA_DIR} =~ [Tt][Rr][Uu][Ee] ]];then
+    if [[ "${CHOWN_GWC_DATA_DIR,,}" == "true" ]]; then
       if [[ ${GWC_USER_PERM} != "${USER_NAME}" ]] &&  [[ ${GWC_GRP_PERM} != "${GEO_GROUP_NAME}"  ]];then
         echo -e "\e[32m [Entrypoint] Changing folder permission for:\033[0m \e[1;31m ${GEOWEBCACHE_CACHE_DIR} \033[0m"
         chown -R "${USER_NAME}":"${GEO_GROUP_NAME}" "${GEOWEBCACHE_CACHE_DIR}"
@@ -188,7 +188,7 @@ esac
 
 fix_permissions() {
 
-  if [[ ${RUN_AS_ROOT} =~ [Ff][Aa][Ll][Ss][Ee] ]]; then
+  if [[ "${RUN_AS_ROOT,,}" == "false" ]]; then
 
     dir_ownership=(
       "${CATALINA_HOME}/bin"
@@ -265,7 +265,7 @@ install_fonts() {
 }
 
 install_sample_data(){
-  if [[ ${SAMPLE_DATA} =~ [Tt][Rr][Uu][Ee] ]]; then
+  if [[ "${SAMPLE_DATA,,}" == "true" ]]; then
     cp -r "${CATALINA_HOME}"/data /tmp/
     fix_path_ownership /tmp/data
     cp -r /tmp/data/* "${GEOSERVER_DATA_DIR}"
@@ -316,7 +316,7 @@ create_setup_directories() {
 }
 
 cleanup_data_dir() {
-  [[ "${RECREATE_DATADIR}" =~ [Tt][Rr][Uu][Ee] ]] &&
+  [[ "${RECREATE_DATADIR,,}" == "true" ]] &&
     rm -rf "${GEOSERVER_DATA_DIR:?}/"*
 }
 

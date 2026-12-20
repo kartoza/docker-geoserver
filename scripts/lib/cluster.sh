@@ -22,7 +22,7 @@ set_vars() {
   INSTANCE_STRING="${RANDOM_STRING}"
 
   # Cluster role
-  if [[ "${EMBEDDED_BROKER}" == "disabled" ]]; then
+  if [[ "${EMBEDDED_BROKER,,}" == "disabled" ]]; then
     CLUSTER_NAME="node"
   else
     CLUSTER_NAME="master"
@@ -162,8 +162,8 @@ EOF
 
   # Step 2: post-process broker.xml depending on DB_BACKEND
   adjust_broker_xml() {
-    case "$DB_BACKEND" in
-      [Pp][Oo][Ss][Tt][Gg][Rr][Ee][Ss])
+    case "${DB_BACKEND,,}" in
+      postgres)
         sed -i '15,17d' "$target"
         ;;
       *)
@@ -227,8 +227,8 @@ setup_cluster() {
   export CLUSTER_CONFIG_DIR MONITOR_AUDIT_PATH INSTANCE_STRING
 
   # Cleanup monitoring logs if clustering disabled
-  if [[ "${CLUSTERING}" =~ [Ff][Aa][Ll][Ss][Ee] ]] &&
-     [[ "${RESET_MONITORING_LOGS}" =~ [Tt][Rr][Uu][Ee] ]] &&
+  if [[ "${CLUSTERING,,}" == "false" ]] &&
+     [[ "${RESET_MONITORING_LOGS,,}" == "true" ]] &&
      [[ -d "${GEOSERVER_DATA_DIR}/monitoring" ]]; then
     find "${GEOSERVER_DATA_DIR}/monitoring" \
       -type d -name 'monitor_*' -exec rm -r {} +
@@ -240,12 +240,12 @@ setup_cluster() {
 ############################################
 
 setup_clustering_status() {
-  [[ "${CLUSTERING}" =~ [Ff][Aa][Ll][Ss][Ee] ]] && return
+  [[ "${CLUSTERING,,}" == "false" ]] && return
 
   ext="jms-cluster-plugin"
 
   # Ensure clustering extension
-  if [[ "${FORCE_DOWNLOAD_COMMUNITY_EXTENSIONS}" =~ [Tt][Rr][Uu][Ee] ]]; then
+  if [[ "${FORCE_DOWNLOAD_COMMUNITY_EXTENSIONS,,}" == "true" ]]; then
     rm -f "/community_plugins/${ext}.zip"
   fi
 
@@ -260,7 +260,7 @@ setup_clustering_status() {
     create_dir "${CLUSTER_CONFIG_DIR}"
     chown -R "${USER_NAME}:${GEO_GROUP_NAME}" "${CLUSTER_CONFIG_DIR}"
 
-    if [[ "${DB_BACKEND}" =~ [Pp][Oo][Ss][Tt][Gg][Rr][Ee][Ss] ]]; then
+    if [[ "${DB_BACKEND,,}" == "postgres" ]]; then
       postgres_ssl_setup
       export SSL_PARAMETERS="${PARAMS}"
     fi

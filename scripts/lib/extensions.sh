@@ -133,7 +133,7 @@ setup_stable_extensions(){
 setup_community_extensions(){
 
   if [[ ! -z ${COMMUNITY_EXTENSIONS} ]]; then
-    if  [[ ${FORCE_DOWNLOAD_COMMUNITY_EXTENSIONS} =~ [Tt][Rr][Uu][Ee] ]];then
+    if [[ "${FORCE_DOWNLOAD_COMMUNITY_EXTENSIONS,,}" == "true" ]]; then
       rm -rf ${COMMUNITY_PLUGINS_DIR}/*.zip
     fi
 
@@ -173,7 +173,7 @@ setup_extensions(){
   fi
 
   # If FORCE_DOWNLOAD_STABLE_EXTENSIONS is true, remove all stable extensions
-  if [[ ${FORCE_DOWNLOAD_STABLE_EXTENSIONS} =~ [Tt][Rr][Uu][Ee] ]]; then
+  if [[ "${FORCE_DOWNLOAD_STABLE_EXTENSIONS,,}" == "true" ]]; then
     rm -rf ${STABLE_PLUGINS_DIR}/*.zip
     rm -rf ${REQUIRED_PLUGINS_DIR}/*.zip
   fi
