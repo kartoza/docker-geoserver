@@ -9,6 +9,13 @@ if [ -z "${LIMIT_EXT_DOWNLOAD:-}" ]; then
   LIMIT_EXT_DOWNLOAD=false
 fi
 
+curl_with_retries() {
+  local retries="$1"
+  shift
+
+  curl --retry "${retries}" --retry-delay 5 --retry-connrefused --progress-bar "$@"
+}
+
 create_dir() {
   local DATA_PATH="$1"
 
@@ -35,7 +42,7 @@ download_libjpegturbo() {
 
     [ -f "/work/required_plugins/${deb}" ] && continue
 
-    curl --retry 2 --retry-delay 5 --retry-connrefused -vfLo "/work/required_plugins/${deb}" \
+    curl_with_retries 2 -vfLo "/work/required_plugins/${deb}" \
       "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/${version}/${deb}"
   done
 }
@@ -72,7 +79,7 @@ setup_community_plugin_download(){
 setup_open_telemetry(){
  # Use the latest release unless OTEL_VERSION is given as a build arg
  if [[ -z "${OTEL_VERSION:-}" ]]; then
-   OTEL_VERSION=$(curl --retry 2 --retry-delay 5 --retry-connrefused -fsSL \
+   OTEL_VERSION=$(curl_with_retries 2 -fsSL \
      https://api.github.com/repos/open-telemetry/opentelemetry-java-instrumentation/releases/latest \
      | jq -r '.tag_name')
  fi
@@ -80,7 +87,7 @@ setup_open_telemetry(){
    echo "Could not resolve the latest OpenTelemetry Java agent version; set the OTEL_VERSION build arg" >&2
    exit 1
  fi
- echo "OpenTelemetry Java agent version: ${OTEL_VERSION}"
+
  echo "url = \"https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/${OTEL_VERSION}/opentelemetry-javaagent.jar\"" >> /work/curl.cfg
  echo "output = \"/work/telemetry/opentelemetry-javaagent.jar\"" >> /work/curl.cfg
  echo "--fail" >> /work/curl.cfg
@@ -112,22 +119,23 @@ setup_jmx_prometheus(){
 prepare_geoserver_release(){
   if [[ "${WAR_URL}" == *\.zip ]]; then
       destination="/work/geoserver_war/geoserver.zip"
-      curl --retry 2 --retry-delay 5 --retry-connrefused --progress-bar -fLvo "${destination}" "${WAR_URL}" || exit 1
+      curl_with_retries 2 -fLvo "${destination}" "${WAR_URL}" || exit 1
   else
       destination="/work/geoserver_war/geoserver.war"
-      curl --retry 2 --retry-delay 5 --retry-connrefused --progress-bar -fLvo "${destination}" "${WAR_URL}" || exit 1
+      curl_with_retries 2 -fLvo "${destination}" "${WAR_URL}" || exit 1
   fi
 }
 
 
 # Download Jetty Services
 prepare_extra_configs(){
-  curl --retry 2 --retry-delay 5 --retry-connrefused --progress-bar -fLvo /work/required_plugins/jetty-servlets.jar https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-servlets/11.0.9/jetty-servlets-11.0.9.jar
+  version="11.0.26"
+  curl_with_retries 2 -fLvo /work/required_plugins/jetty-servlets.jar https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-servlets/${version}/jetty-servlets-${version}.jar
 
   # Download jetty-util
-  curl --retry 2 --retry-delay 5 --retry-connrefused --progress-bar -fLvo /work/required_plugins/jetty-util.jar https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-util/11.0.9/jetty-util-11.0.9.jar
+  curl_with_retries 2 -fLvo /work/required_plugins/jetty-util.jar https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-util/${version}/jetty-util-${version}.jar
 
-  curl --retry 2 --retry-delay 5 --retry-connrefused --progress-bar -fLvo /work/required_plugins/marlin.jar https://github.com/bourgesl/marlin-renderer/releases/download/v0_9_4_8/marlin-0.9.4.8-Unsafe-OpenJDK11.jar
+  curl_with_retries 2 -fLvo /work/required_plugins/marlin.jar https://github.com/bourgesl/marlin-renderer/releases/download/v0_9_4_8/marlin-0.9.4.8-Unsafe-OpenJDK11.jar
 
 }
 
@@ -175,12 +183,9 @@ download_community_plugins() {
   # Avoid waiting once per plugin when the community build server itself is
   # unreachable. HTTP errors are acceptable here; this only checks whether a
   # connection can be established.
-  if ! curl --silent --show-error --location --head \
+  if ! curl_with_retries 2 --silent --show-error --location --head \
       --connect-timeout "${connect_timeout}" \
       --max-time "${connect_timeout}" \
-      --retry 2 \
-      --retry-delay 5 \
-      --retry-connrefused \
       --output /dev/null \
       "${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}"; then
     for plugin in "${plugins[@]}"; do
@@ -204,12 +209,9 @@ download_community_plugins() {
       echo "Downloading community plugin ${plugin_name}"
 
       set +e
-      curl --silent --show-error --fail --location \
+      curl_with_retries "${retries}" --silent --show-error --fail --location \
         --connect-timeout "${connect_timeout}" \
         --max-time "${max_time}" \
-        --retry "${retries}" \
-        --retry-delay 5 \
-        --retry-connrefused \
         --output "${destination}" \
         "${url}" 2>"${error_file}"
       curl_status=$?
