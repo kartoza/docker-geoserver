@@ -121,7 +121,7 @@ Upgrading to a new version involves:
 
 ## Security Vulnerabilities
 
-The published image uses [Trivy](https://trivy.dev/latest/) to scan vulnerabilities. These vulnerabilities
+The published image uses [Trivy](https://trivy.dev/docs/latest/guide/) to scan vulnerabilities. These vulnerabilities
 are listed in the [security section](https://github.com/kartoza/docker-geoserver/security/code-scanning).
 You can also use other tools to scan the image for vulnerabilities i.e. `docker scan`.
 The images also inherit vulnerabilities from the base images 
