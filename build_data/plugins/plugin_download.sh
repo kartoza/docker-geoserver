@@ -135,7 +135,7 @@ prepare_extra_configs(){
   # Download jetty-util
   curl_with_retries 2 -fLvo /work/required_plugins/jetty-util.jar https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-util/${version}/jetty-util-${version}.jar
 
-  curl_with_retries 2 -fLvo /work/required_plugins/marlin.jar https://github.com/bourgesl/marlin-renderer/releases/download/v0_9_4_8/marlin-0.9.4.8-Unsafe-OpenJDK11.jar
+  curl_with_retries 2 -fLvo /work/required_plugins/marlin.jar https://github.com/bourgesl/marlin-renderer/releases/download/v0_9_4_9_jdk17_b2/marlin-0.9.4.9-Unsafe-OpenJDK17.jar
 
 }
 

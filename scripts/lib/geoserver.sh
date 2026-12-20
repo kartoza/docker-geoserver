@@ -185,13 +185,20 @@ install_geoserver_core() {
 install_required_jars() {
   pushd "${CATALINA_HOME}" || exit
 
-  cp "${REQUIRED_PLUGINS_DIR}/marlin.jar" "${CATALINA_HOME}/lib/marlin.jar"
+  if [[ -f "${REQUIRED_PLUGINS_DIR}/marlin.jar" ]];then
+
+    cp "${REQUIRED_PLUGINS_DIR}/marlin.jar" "${CATALINA_HOME}/lib/marlin.jar"
+  fi
 
   if [[ -f ${GEOSERVER_HOME}/start.jar ]]; then
-    cp "${REQUIRED_PLUGINS_DIR}/jetty-servlets-11.0.9.jar" \
-       "${GEOSERVER_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib/"
-    cp "${REQUIRED_PLUGINS_DIR}/jetty-util.jar" \
-       "${GEOSERVER_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib/"
+    if [[ -f "${REQUIRED_PLUGINS_DIR}/jetty-servlets.jar" && -f "${REQUIRED_PLUGINS_DIR}/jetty-util.jar" ]]; then
+        cp -f "${REQUIRED_PLUGINS_DIR}/jetty-servlets.jar" \
+              "${GEOSERVER_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib/" || exit 1
+        cp -f "${REQUIRED_PLUGINS_DIR}/jetty-util.jar" \
+              "${GEOSERVER_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib/" || exit 1
+    else
+        echo "WARN: jetty-servlets.jar / jetty-util.jar not found in ${REQUIRED_PLUGINS_DIR}; skipping" >&2
+    fi
   fi
 }
 

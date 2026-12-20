@@ -447,18 +447,28 @@ rename_geoserver_context_root() {
 }
 
 start_geoserver_service() {
-if [[ ${RUN_AS_ROOT} =~ [Ff][Aa][Ll][Ss][Ee] ]];then
-  if [[ -f ${GEOSERVER_HOME}/start.jar ]]; then
-    exec gosu "${USER_NAME}" "${GEOSERVER_HOME}"/bin/startup.sh
-  else
-    exec gosu "${USER_NAME}" /usr/local/tomcat/bin/catalina.sh run
-  fi
-else
-  if [[ -f ${GEOSERVER_HOME}/start.jar ]]; then
-    exec  "${GEOSERVER_HOME}"/bin/startup.sh
-  else
-    exec  /usr/local/tomcat/bin/catalina.sh run
-  fi
-fi
+    if [[ -f "${GEOSERVER_HOME}/start.jar" ]]; then
+        local lib_dir="${GEOSERVER_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib"
+        local jar
+        for jar in jetty-servlets.jar jetty-util.jar; do
+            if [[ ! -f "${lib_dir}/${jar}" ]]; then
+                echo "ERROR: required plugin missing: ${lib_dir}/${jar}" >&2
+                exit 1
+            fi
+        done
+    fi
 
+    if [[ "${RUN_AS_ROOT,,}" == "false" ]]; then
+        if [[ -f "${GEOSERVER_HOME}/start.jar" ]]; then
+            exec gosu "${USER_NAME}" "${GEOSERVER_HOME}/bin/startup.sh"
+        else
+            exec gosu "${USER_NAME}" /usr/local/tomcat/bin/catalina.sh run
+        fi
+    else
+        if [[ -f "${GEOSERVER_HOME}/start.jar" ]]; then
+            exec "${GEOSERVER_HOME}/bin/startup.sh"
+        else
+            exec /usr/local/tomcat/bin/catalina.sh run
+        fi
+    fi
 }
