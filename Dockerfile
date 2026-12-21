@@ -36,8 +36,8 @@ ARG WAR_URL=https://downloads.sourceforge.net/project/geoserver/GeoServer/${GS_V
 ARG LIMIT_EXT_DOWNLOAD=false
 # Empty means the latest OpenTelemetry Java agent release; set it to pin a version, e.g. v2.34.0
 ARG OTEL_VERSION=
-ENV JMX_PROMETHEUS_VERSION=1.0.1
-ENV LOG4J_VERSION=2.24.3
+ARG JMX_PROMETHEUS_VERSION=1.0.1
+ARG LOG4J_VERSION=2.26.1
 
 RUN apk update && apk add curl py3-pip bash unzip jq
 RUN pip3 install beautifulsoup4 requests

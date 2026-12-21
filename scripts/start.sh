@@ -48,5 +48,6 @@ clean_up_vars
 entry_point_script
 run_update_password_hook
 log4j_logging
+fix_cve_bugs
 entry_point_script post
 
