@@ -1,10 +1,20 @@
 #!/bin/bash
 set -eux
 
+############################################
+# 1. Function definitions
+############################################
 # Default value for LIMIT_EXT_DOWNLOAD if not set
 if [ -z "${LIMIT_EXT_DOWNLOAD:-}" ]; then
   LIMIT_EXT_DOWNLOAD=false
 fi
+
+curl_with_retries() {
+  local retries="$1"
+  shift
+
+  curl --retry "${retries}" --retry-delay 5 --retry-connrefused --progress-bar "$@"
+}
 
 create_dir() {
   local DATA_PATH="$1"
@@ -23,22 +33,6 @@ create_dir() {
 }
 
 
-# array of plugin directories
-dirs=(
-  /work/required_plugins
-  /work/stable_plugins
-  /work/community_plugins
-  /work/geoserver_war
-  /work/telemetry
-)
-
-
-for d in "${dirs[@]}"; do
-  create_dir "$d"
-done
-
-
-
 download_libjpegturbo() {
   version="2.1.5.1"
   archs="amd64 arm64"
@@ -48,14 +42,12 @@ download_libjpegturbo() {
 
     [ -f "/work/required_plugins/${deb}" ] && continue
 
-    curl -vfLo "/work/required_plugins/${deb}" \
+    curl_with_retries 2 -vfLo "/work/required_plugins/${deb}" \
       "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/${version}/${deb}"
   done
 }
-download_libjpegturbo
 
-# Build a curl config to download all required plugins
-awk '{print "url = \"'"${STABLE_PLUGIN_BASE_URL}/${GS_VERSION}"'/extensions/geoserver-'"${GS_VERSION}"'-"$0".zip\"\noutput = \"/work/required_plugins/"$0".zip\"\n--fail\n--location\n"}' < /work/required_plugins.txt > /work/curl.cfg
+
 
 # Add in all stable plugins
 setup_stable_plugin_download(){
@@ -69,7 +61,7 @@ awk '{print "url = \"'"${STABLE_PLUGIN_BASE_URL}/${GS_VERSION}"'/extensions/geos
 
 }
 
-setup_stable_plugin_download
+
 
 # Add in all community plugins
 setup_community_plugin_download(){
@@ -81,13 +73,13 @@ setup_community_plugin_download(){
   fi
 }
 
-setup_community_plugin_download
+
 
 # Add OpenTelemetry Java Agent
 setup_open_telemetry(){
  # Use the latest release unless OTEL_VERSION is given as a build arg
  if [[ -z "${OTEL_VERSION:-}" ]]; then
-   OTEL_VERSION=$(curl -fsSL \
+   OTEL_VERSION=$(curl_with_retries 2 -fsSL \
      https://api.github.com/repos/open-telemetry/opentelemetry-java-instrumentation/releases/latest \
      | jq -r '.tag_name')
  fi
@@ -95,14 +87,14 @@ setup_open_telemetry(){
    echo "Could not resolve the latest OpenTelemetry Java agent version; set the OTEL_VERSION build arg" >&2
    exit 1
  fi
- echo "OpenTelemetry Java agent version: ${OTEL_VERSION}"
+
  echo "url = \"https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/${OTEL_VERSION}/opentelemetry-javaagent.jar\"" >> /work/curl.cfg
  echo "output = \"/work/telemetry/opentelemetry-javaagent.jar\"" >> /work/curl.cfg
  echo "--fail" >> /work/curl.cfg
  echo "--location" >> /work/curl.cfg
 }
 
-setup_open_telemetry
+
 # Add Log4J JSON Layout jar
 
 setup_log4j_configuration(){
@@ -112,7 +104,7 @@ setup_log4j_configuration(){
  echo "--location" >> /work/curl.cfg
 }
 
-setup_log4j_configuration
+
 
 # Add JMX Prometheus agent
 setup_jmx_prometheus(){
@@ -122,63 +114,54 @@ setup_jmx_prometheus(){
   echo "--location" >> /work/curl.cfg
 }
 
-setup_jmx_prometheus
 
 # Download GeoServer WAR
 prepare_geoserver_release(){
   if [[ "${WAR_URL}" == *\.zip ]]; then
       destination="/work/geoserver_war/geoserver.zip"
-      curl --progress-bar -fLvo "${destination}" "${WAR_URL}" || exit 1
+      curl_with_retries 2 -fLvo "${destination}" "${WAR_URL}" || exit 1
   else
       destination="/work/geoserver_war/geoserver.war"
-      curl --progress-bar -fLvo "${destination}" "${WAR_URL}" || exit 1
+      curl_with_retries 2 -fLvo "${destination}" "${WAR_URL}" || exit 1
   fi
 }
 
-prepare_geoserver_release
 
 # Download Jetty Services
 prepare_extra_configs(){
-  curl --progress-bar -fLvo /work/required_plugins/jetty-servlets.jar https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-servlets/11.0.9/jetty-servlets-11.0.9.jar
+  version="11.0.26"
+  curl_with_retries 2 -fLvo /work/required_plugins/jetty-servlets.jar https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-servlets/${version}/jetty-servlets-${version}.jar
 
   # Download jetty-util
-  curl --progress-bar -fLvo /work/required_plugins/jetty-util.jar https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-util/11.0.9/jetty-util-11.0.9.jar
+  curl_with_retries 2 -fLvo /work/required_plugins/jetty-util.jar https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-util/${version}/jetty-util-${version}.jar
 
-  curl --progress-bar -fLvo /work/required_plugins/marlin.jar https://github.com/bourgesl/marlin-renderer/releases/download/v0_9_4_8/marlin-0.9.4.8-Unsafe-OpenJDK11.jar
+  curl_with_retries 2 -fLvo /work/required_plugins/marlin.jar https://github.com/bourgesl/marlin-renderer/releases/download/v0_9_4_9_jdk17_b2/marlin-0.9.4.9-Unsafe-OpenJDK17.jar
 
 }
-prepare_extra_configs
 
-# Download required plugins and tools. These artifacts are required for a
-# usable image, so exhaust the retries and fail the build if they remain
-# unavailable.
-download_succeeded=false
-for attempt in {1..5}; do
-    echo "Attempt $attempt of downloading plugins and agents"
-    if curl --progress-bar -vK /work/curl.cfg; then
-        echo "Download successful"
-        download_succeeded=true
-        break
-    else
-        echo "Download failed, retrying in 10 seconds..."
-        sleep 10
-    fi
-done
 
-if [[ "${download_succeeded}" != "true" ]]; then
-  echo "Required plugins or agents could not be downloaded" >&2
-  exit 1
-fi
+
 
 download_community_plugins() {
   local failure_report=/work/community_plugin_download_failures.txt
   local connect_timeout="${COMMUNITY_PLUGIN_CONNECT_TIMEOUT:-10}"
   local max_time="${COMMUNITY_PLUGIN_MAX_TIME:-300}"
-  local retries="${COMMUNITY_PLUGIN_RETRIES:-1}"
-  local community_plugin_version="${GS_VERSION_COMMUNITY:-${GS_VERSION%.*}.0}"
-  local plugin url destination error_file validation_file curl_status error_message
+  local retries="${COMMUNITY_PLUGIN_RETRIES:-5}"
+  local version_info major
+  local community_plugin_version
+  local plugin plugin_name plugin_version url destination error_file validation_file curl_status error_message
   local failed_count=0
   local plugins=()
+
+  major="${GS_VERSION%%.*}"
+
+  if [[ "${GS_VERSION}" =~ (${major}\.[0-9]+\.[0-9]+) ]]; then
+      community_plugin_version="${BASH_REMATCH[1]}"
+  else
+      echo "Could not extract GeoServer ${major}.x.y version from GS_VERSION=${GS_VERSION}" >&2
+      return 1
+  fi
+
 
   if [[ -f /work/community_plugin_discovery_failure.txt ]]; then
     cp /work/community_plugin_discovery_failure.txt "${failure_report}"
@@ -200,7 +183,7 @@ download_community_plugins() {
   # Avoid waiting once per plugin when the community build server itself is
   # unreachable. HTTP errors are acceptable here; this only checks whether a
   # connection can be established.
-  if ! curl --silent --show-error --location --head \
+  if ! curl_with_retries 2 --silent --show-error --location --head \
       --connect-timeout "${connect_timeout}" \
       --max-time "${connect_timeout}" \
       --output /dev/null \
@@ -210,21 +193,25 @@ download_community_plugins() {
     done
   else
     for plugin in "${plugins[@]}"; do
-      url="${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/geoserver-${community_plugin_version}-SNAPSHOT-${plugin}.zip"
-      destination="/work/community_plugins/${plugin}.zip"
-      error_file="/tmp/community-plugin-${plugin}.error"
-      validation_file="/tmp/community-plugin-${plugin}.validation"
+      plugin_name="${plugin}"
+      plugin_version="${community_plugin_version}"
+      if [[ "${plugin}" =~ ^geoserver-([0-9]+\.[0-9]+\.[0-9]+)-SNAPSHOT-(.+)$ ]]; then
+        plugin_version="${BASH_REMATCH[1]}"
+        plugin_name="${BASH_REMATCH[2]}"
+      fi
+
+      url="${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/geoserver-${plugin_version}-SNAPSHOT-${plugin_name}.zip"
+      destination="/work/community_plugins/${plugin_name}.zip"
+      error_file="/tmp/community-plugin-${plugin_name}.error"
+      validation_file="/tmp/community-plugin-${plugin_name}.validation"
 
       rm -f "${destination}" "${error_file}" "${validation_file}"
-      echo "Downloading community plugin ${plugin}"
+      echo "Downloading community plugin ${plugin_name}"
 
       set +e
-      curl --silent --show-error --fail --location \
+      curl_with_retries "${retries}" --silent --show-error --fail --location \
         --connect-timeout "${connect_timeout}" \
         --max-time "${max_time}" \
-        --retry "${retries}" \
-        --retry-delay 2 \
-        --retry-connrefused \
         --output "${destination}" \
         "${url}" 2>"${error_file}"
       curl_status=$?
@@ -234,7 +221,7 @@ download_community_plugins() {
         rm -f "${destination}"
         error_message="$(tail -n 1 "${error_file}" 2>/dev/null || true)"
         error_message="${error_message:-curl exited with status ${curl_status}}"
-        record_failure "${plugin}" "download failed: ${error_message}"
+        record_failure "${plugin_name}" "download failed: ${error_message}"
         continue
       fi
 
@@ -242,12 +229,12 @@ download_community_plugins() {
         error_message="$(tail -n 1 "${validation_file}" 2>/dev/null || true)"
         error_message="${error_message:-unzip integrity check failed}"
         rm -f "${destination}"
-        record_failure "${plugin}" "ZIP integrity validation failed: ${error_message}"
+        record_failure "${plugin_name}" "ZIP integrity validation failed: ${error_message}"
         continue
       fi
 
       rm -f "${error_file}" "${validation_file}"
-      echo "Community plugin ${plugin} downloaded and verified"
+      echo "Community plugin ${plugin_name} downloaded and verified"
     done
   fi
 
@@ -259,6 +246,66 @@ download_community_plugins() {
   fi
 }
 
+
+
+
+############################################
+# 2. Run functions in proper order
+############################################
+# array of plugin directories
+dirs=(
+  /work/required_plugins
+  /work/stable_plugins
+  /work/community_plugins
+  /work/geoserver_war
+  /work/telemetry
+)
+
+for d in "${dirs[@]}"; do
+  create_dir "$d"
+done
+
+
+download_libjpegturbo
+
+
+# Build a curl config to download all required plugins
+awk '{print "url = \"'"${STABLE_PLUGIN_BASE_URL}/${GS_VERSION}"'/extensions/geoserver-'"${GS_VERSION}"'-"$0".zip\"\noutput = \"/work/required_plugins/"$0".zip\"\n--fail\n--location\n"}' < /work/required_plugins.txt > /work/curl.cfg
+
+setup_stable_plugin_download
+
+setup_community_plugin_download
+
+setup_open_telemetry
+
+setup_jmx_prometheus
+setup_log4j_configuration
+prepare_geoserver_release
+prepare_extra_configs
+
+# Download required plugins and tools. These artifacts are required for a
+# usable image, so exhaust the retries and fail the build if they remain
+# unavailable.
+download_succeeded=false
+for attempt in {1..3}; do
+    echo "Attempt $attempt of downloading plugins and agents"
+    if curl --progress-bar -vK /work/curl.cfg; then
+        echo "Download successful"
+        download_succeeded=true
+        break
+    else
+        if [[ "${attempt}" -lt 3 ]]; then
+            echo "Download failed, retrying in 10 seconds..."
+            sleep 10
+        fi
+    fi
+done
+
+if [[ "${download_succeeded}" != "true" ]]; then
+  echo "Required plugins or agents could not be downloaded" >&2
+  exit 1
+fi
+
 download_community_plugins
 
 # Write basic JMX config file
@@ -266,3 +313,4 @@ printf '%s\n' \
     'rules:' \
     '- pattern: ".*"' \
     > /work/telemetry/jmx_config.yaml
+

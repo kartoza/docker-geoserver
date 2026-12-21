@@ -30,6 +30,7 @@ install_plugin() {
 
 generate_community_extensions_config() {
   local cfg_file="${COMMUNITY_PLUGINS_DIR}/curl.cfg"
+  local major community_plugin_version plugin_url
   rm -f "$cfg_file"
 
   for ext in $(echo "${COMMUNITY_EXTENSIONS}" | tr ',' ' '); do
@@ -40,7 +41,23 @@ generate_community_extensions_config() {
       continue
     fi
 
-    echo "url = \"${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/geoserver-${GS_VERSION_COMMUNITY}-SNAPSHOT-${ext}.zip\"" >> "$cfg_file"
+
+    major="${GS_VERSION%%.*}"
+
+    if [[ "${GS_VERSION}" =~ (${major}\.[0-9]+\.[0-9]+) ]]; then
+        community_plugin_version="${BASH_REMATCH[1]}"
+    else
+        echo "Could not extract GeoServer ${major}.x.y version from GS_VERSION=${GS_VERSION}" >&2
+        return 1
+    fi
+
+    if [[ "${ext}" =~ ^geoserver-[0-9]+\.[0-9]+\.[0-9]+-SNAPSHOT- ]]; then
+      plugin_url="${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/${ext}.zip"
+    else
+      plugin_url="${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/geoserver-${community_plugin_version}-SNAPSHOT-${ext}.zip"
+    fi
+
+    echo "url = \"${plugin_url}\"" >> "$cfg_file"
     echo "output = \"${output_file}\"" >> "$cfg_file"
     echo "--fail" >> "$cfg_file"
     echo "--location" >> "$cfg_file"
@@ -116,7 +133,7 @@ setup_stable_extensions(){
 setup_community_extensions(){
 
   if [[ ! -z ${COMMUNITY_EXTENSIONS} ]]; then
-    if  [[ ${FORCE_DOWNLOAD_COMMUNITY_EXTENSIONS} =~ [Tt][Rr][Uu][Ee] ]];then
+    if [[ "${FORCE_DOWNLOAD_COMMUNITY_EXTENSIONS,,}" == "true" ]]; then
       rm -rf ${COMMUNITY_PLUGINS_DIR}/*.zip
     fi
 
@@ -156,7 +173,7 @@ setup_extensions(){
   fi
 
   # If FORCE_DOWNLOAD_STABLE_EXTENSIONS is true, remove all stable extensions
-  if [[ ${FORCE_DOWNLOAD_STABLE_EXTENSIONS} =~ [Tt][Rr][Uu][Ee] ]]; then
+  if [[ "${FORCE_DOWNLOAD_STABLE_EXTENSIONS,,}" == "true" ]]; then
     rm -rf ${STABLE_PLUGINS_DIR}/*.zip
     rm -rf ${REQUIRED_PLUGINS_DIR}/*.zip
   fi

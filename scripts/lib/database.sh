@@ -43,7 +43,7 @@ create_gwc_tile_tables(){
 
 setup_jdbc_db_config() {
     if [[ ${ext} == 'jdbcconfig-plugin' ]];then
-        if [[  ${DB_BACKEND} =~ [Pp][Oo][Ss][Tt][Gg][Rr][Ee][Ss] ]]; then
+        if [[ "${DB_BACKEND,,}" == "postgres" ]]; then
             PGPASSWORD="${POSTGRES_PASS}"
             export PGPASSWORD
             postgres_ready_status "${HOST}" "${POSTGRES_PORT}" "${POSTGRES_USER}" "$POSTGRES_DB"
@@ -56,7 +56,7 @@ setup_jdbc_db_config() {
             else
               envsubst < /build_data/jdbcconfig/jdbcconfig.properties > "${GEOSERVER_DATA_DIR}"/jdbcconfig/jdbcconfig.properties
               sed -i '/^jndiName=/d' "${GEOSERVER_DATA_DIR}"/jdbcconfig/jdbcconfig.properties
-              if [[ ${POSTGRES_JNDI} =~ [Tt][Rr][Uu][Ee] ]];then
+              if [[ "${POSTGRES_JNDI,,}" == "true" ]]; then
                 # Set jndiName if POSTGRES_JNDI is set to true
                 echo "jndiName=java:comp/env/jdbc/postgres" >> "${GEOSERVER_DATA_DIR}"/jdbcconfig/jdbcconfig.properties
               fi
@@ -79,7 +79,7 @@ setup_jdbc_db_store() {
         PGPASSWORD="${POSTGRES_PASS}"
         export PGPASSWORD
         postgres_ready_status "${HOST}" "${POSTGRES_PORT}" "${POSTGRES_USER}" "$POSTGRES_DB"
-        if [[  ${DB_BACKEND} =~ [Pp][Oo][Ss][Tt][Gg][Rr][Ee][Ss] ]]; then
+        if [[ "${DB_BACKEND,,}" == "postgres" ]]; then
             create_dir "${GEOSERVER_DATA_DIR}"/jdbcstore
             create_dir "${GEOSERVER_DATA_DIR}"/jdbcconfig
             cp -rn /build_data/jdbcstore/scripts "${GEOSERVER_DATA_DIR}"/jdbcstore/
@@ -96,7 +96,7 @@ setup_jdbc_db_store() {
             else
               envsubst < /build_data/jdbcstore/jdbcstore.properties > "${GEOSERVER_DATA_DIR}"/jdbcstore/jdbcstore.properties
               sed -i '/^jndiName=/d' "${GEOSERVER_DATA_DIR}"/jdbcstore/jdbcstore.properties
-              if [[ ${POSTGRES_JNDI} =~ [Tt][Rr][Uu][Ee] ]];then
+              if [[ "${POSTGRES_JNDI,,}" == "true" ]]; then
                 # Set jndiName if POSTGRES_JNDI is set to true
                 echo "jndiName=java:comp/env/jdbc/postgres" >> "${GEOSERVER_DATA_DIR}"/jdbcstore/jdbcstore.properties
               fi
@@ -123,7 +123,7 @@ setup_jdbc_db_store() {
 ############################################
 
 setup_jndi_status() {
-  if [[ ${POSTGRES_JNDI} =~ [Tt][Rr][Uu][Ee] ]]; then
+  if [[ "${POSTGRES_JNDI,,}" == "true" ]]; then
     postgres_ssl_setup
     export SSL_PARAMETERS=${PARAMS}
 

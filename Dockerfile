@@ -1,6 +1,6 @@
 
 #--------- Generic stuff all our Dockerfiles should start with so we get caching ------------
-ARG IMAGE_VERSION=11.0.23-jdk21-temurin-noble
+ARG IMAGE_VERSION=11.0.30-jdk21-temurin-noble
 ARG JAVA_HOME=/opt/java/openjdk
 
 ARG GDAL_VERSION=3.8.4
@@ -28,7 +28,7 @@ FROM ghcr.io/osgeo/gdal:ubuntu-full-${GDAL_VERSION} AS gdal-builder
 # alpine because it's smaller.
 
 FROM --platform=$BUILDPLATFORM python:alpine3.20 AS geoserver-plugin-downloader
-ARG GS_VERSION=3.0.1
+ARG GS_VERSION=3.0.3
 ARG GS_VERSION_COMMUNITY
 ARG STABLE_PLUGIN_BASE_URL=https://sourceforge.net/projects/geoserver/files/GeoServer
 ARG COMMUNITY_EXTENSION_PLUGIN_BASE_URL=https://build.geoserver.org/geoserver/${GS_VERSION%.*}x/community-latest
@@ -80,8 +80,8 @@ RUN set -eux; \
     apt-get -y --no-install-recommends install \
         locales gnupg2 ca-certificates software-properties-common  iputils-ping \
         apt-transport-https  fonts-cantarell fonts-liberation lmodern fonts-aenigma \
-        ttf-bitstream-vera ttf-sjfonts tv-fonts libapr1-dev libssl-dev git \
-        zip unzip curl xsltproc certbot  cabextract gettext postgresql-client figlet gosu gdal-bin; \
+        ttf-bitstream-vera ttf-sjfonts tv-fonts git zip unzip curl xsltproc certbot  \
+        cabextract gettext postgresql-client figlet gosu gdal-bin; \
       dpkg-divert --local --rename --add /sbin/initctl \
       && apt-get clean \
       && rm -rf /var/lib/apt/lists/*; \
@@ -144,12 +144,10 @@ COPY --from=geoserver-plugin-downloader /work/telemetry/jmx_config.yaml ${JMX_DI
 
 RUN ldconfig
 
-RUN GS_VERSION_COMMUNITY_RESOLVED="${GS_VERSION_COMMUNITY:-${GS_VERSION%.*}.0}" && \
-    mkdir -p /etc/kartoza && \
+RUN mkdir -p /etc/kartoza && \
     printf '%s\n' \
       "TOMCAT_VERSION=${IMAGE_VERSION}" \
       "GEOSERVER_VERSION=${GS_VERSION}" \
-      "GS_VERSION_COMMUNITY=${GS_VERSION_COMMUNITY_RESOLVED}" \
       "STABLE_PLUGIN_URL=${STABLE_PLUGIN_BASE_URL}" \
       "TOMCAT_DIGEST_SHA=${TOMCAT_IMAGE_SHA}" \
       "COMMUNITY_EXTENSION_PLUGIN_BASE_URL=${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}" \

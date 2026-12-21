@@ -21,7 +21,7 @@ package_tomcat_webapp() {
 }
 
 setup_tomcat_webapp_status() {
-  if [[ "${TOMCAT_EXTRAS}" =~ [Tt][Rr][Uu][Ee] ]]; then
+  if [[ "${TOMCAT_EXTRAS,,}" == "true" ]]; then
     unzip -qq "${REQUIRED_PLUGINS_DIR}/tomcat_apps.zip" -d /tmp/
 
     list_folders="docs  examples  host-manager  manager  ROOT"
@@ -31,7 +31,7 @@ setup_tomcat_webapp_status() {
     rm -rf /tmp/tomcat_apps
 
     # Manager context.xml when JNDI disabled
-    if [[ ${POSTGRES_JNDI} =~ [Ff][Aa][Ll][Ss][Ee] ]]; then
+    if [[ "${POSTGRES_JNDI,,}" == "false" ]]; then
       if [[ -f "${EXTRA_CONFIG_DIR}/context.xml" ]]; then
         envsubst < "${EXTRA_CONFIG_DIR}/context.xml" \
           > "${CATALINA_HOME}/webapps/manager/META-INF/context.xml"
@@ -48,7 +48,7 @@ setup_tomcat_webapp_status() {
     if [[ -z ${TOMCAT_PASSWORD} ]]; then
       generate_random_string 18
       PASSWORD=${RAND}
-      if [[ "${TOMCAT_ENCRYPTED_PASSWORD}" =~ ^([Tt][Rr][Uu][Ee]|1)$ ]]; then
+      if [[ "${TOMCAT_ENCRYPTED_PASSWORD,,}" =~ ^(true|1)$ ]]; then
         digest_password=$(${CATALINA_HOME}/bin/digest.sh -a "sha-512" ${PASSWORD})
         export TOMCAT_PASSWORD="${digest_password##*:}"
       else
@@ -61,7 +61,7 @@ setup_tomcat_webapp_status() {
       tomcat_user_config
       unset TOMCAT_PASSWORD RAND
     else
-      if [[ "${TOMCAT_ENCRYPTED_PASSWORD}" =~ ^([Tt][Rr][Uu][Ee]|1)$ ]]; then
+      if [[ "${TOMCAT_ENCRYPTED_PASSWORD,,}" =~ ^(true|1)$ ]]; then
         digest_password=$(${CATALINA_HOME}/bin/digest.sh -a "sha-512" ${TOMCAT_PASSWORD})
         TOMCAT_PASSWORD="${digest_password##*:}"
       fi
@@ -75,7 +75,7 @@ setup_tomcat_webapp_status() {
     delete_folder "${CATALINA_HOME}/webapps/host-manager"
     delete_folder "${CATALINA_HOME}/webapps/manager"
 
-    if [[ "${ROOT_WEBAPP_REDIRECT}" =~ [Tt][Rr][Uu][Ee] ]] && [[ ${TOMCAT_EXTRAS} =~ [Ff][Aa][Ll][Ss][Ee] ]]; then
+    if [[ "${ROOT_WEBAPP_REDIRECT,,}" == "true" ]] && [[ "${TOMCAT_EXTRAS,,}" == "false" ]]; then
       mkdir -p "${CATALINA_HOME}/webapps/ROOT"
       sed "s@/geoserver/@/${GEOSERVER_CONTEXT_ROOT}/@g" \
         /build_data/index.jsp \
@@ -136,7 +136,7 @@ setup_tomcat_ssl_status() {
   ############################################
   # SSL handling
   ############################################
-  if [[ "${SSL}" =~ ^([Tt][Rr][Uu][Ee]|1)$ ]]; then
+  if [[ "${SSL,,}" =~ ^(true|1)$ ]]; then
 
     # Defaults
     JKS_FILE="${JKS_FILE:-letsencrypt.jks}"
@@ -256,10 +256,10 @@ setup_tomcat_ssl_status() {
   [ -n "$HTTP_SCHEME" ] && HTTP_SCHEME_PARAM="--stringparam http.scheme $HTTP_SCHEME "
   [ -n "$HTTP_MAX_HEADER_SIZE" ] && HTTP_MAX_HEADER_SIZE_PARAM="--stringparam http.maxHttpHeaderSize $HTTP_MAX_HEADER_SIZE "
 
-  [[ "$HTTP_RELAX_CHARS" =~ ^([Tt][Rr][Uu][Ee]|1)$ ]] && \
+  [[ "${HTTP_RELAX_CHARS,,}" =~ ^(true|1)$ ]] && \
     HTTP_RELAX_CHARS_PARAM="--stringparam http.relaxedPathChars {}[]\| "
 
-  [[ "$HTTP_RELAX_QUERY" =~ ^([Tt][Rr][Uu][Ee]|1)$ ]] && \
+  [[ "${HTTP_RELAX_QUERY,,}" =~ ^(true|1)$ ]] && \
     HTTP_RELAX_QUERY_PARAM="--stringparam http.relaxedQueryChars {}[]\| "
 
   [ -n "$HTTPS_PORT" ] && HTTPS_PORT_PARAM="--stringparam https.port $HTTPS_PORT "
@@ -294,12 +294,12 @@ setup_tomcat_ssl_status() {
       "${SSL_CONF}" \
       "${CATALINA_HOME}/conf/server.xml"
 
-    if [[ "${ACTIVATE_PROXY_HEADERS}" =~ ^([Tt][Rr][Uu][Ee]|1)$ ]]; then
+    if [[ "${ACTIVATE_PROXY_HEADERS,,}" =~ ^(true|1)$ ]]; then
       sed -i -r '/\<\Host\>/ i\ \t<Valve className="org.apache.catalina.valves.RemoteIpValve" remoteIpHeader="x-forwarded-for" protocolHeader="x-forwarded-proto" />' \
         "${CATALINA_HOME}/conf/server.xml"
     fi
 
-    if [[ "${TOMCAT_ENCRYPTED_PASSWORD}" =~ ^([Tt][Rr][Uu][Ee]|1)$ ]]; then
+    if [[ "${TOMCAT_ENCRYPTED_PASSWORD,,}" =~ ^(true|1)$ ]]; then
       sed -i 's|<Realm className="org.apache.catalina.realm.UserDatabaseRealm" resourceName="UserDatabase"/>|<Realm className="org.apache.catalina.realm.UserDatabaseRealm" resourceName="UserDatabase">\n      <CredentialHandler className="org.apache.catalina.realm.MessageDigestCredentialHandler" algorithm="sha-512" />\n    </Realm>|' "${CATALINA_HOME}/conf/server.xml"
       sed -i 's#<Resource name="UserDatabase" auth="Container"#<Resource digest="SHA" name="UserDatabase" auth="Container"#' "${CATALINA_HOME}/conf/server.xml"
     fi
@@ -330,7 +330,7 @@ web_cors() {
       # Deactivate CORS filter in web.xml if DISABLE_CORS=true
       # Useful if CORS is handled outside of Tomcat (e.g. in a proxying webserver like nginx)
       ###
-      if [[ "${DISABLE_CORS}" =~ [Tt][Rr][Uu][Ee] ]]; then
+      if [[ "${DISABLE_CORS,,}" == "true" ]]; then
         sed -i 's/<!-- CORS_START.*/<!-- CORS DEACTIVATED BY DISABLE_CORS -->\n<!--/; s/^.*<!-- CORS_END -->/-->/' \
           "${web_xml}"
       fi
@@ -338,7 +338,7 @@ web_cors() {
       # Deactivate security filter in web.xml if DISABLE_SECURITY_FILTER=true
       # https://github.com/kartoza/docker-geoserver/issues/549
       ###
-      if [[ "${DISABLE_SECURITY_FILTER}" =~ [Tt][Rr][Uu][Ee] ]]; then
+      if [[ "${DISABLE_SECURITY_FILTER,,}" == "true" ]]; then
         sed -i 's/<!-- SECURITY_START.*/<!-- SECURITY FILTER DEACTIVATED BY DISABLE_SECURITY_FILTER -->\n<!--/; s/^.*<!-- SECURITY_END -->/-->/' \
           "${web_xml}"
       fi
@@ -414,10 +414,10 @@ configure_jvm() {
 }
 
 configure_telemetry() {
-  [[ ${TELEMETRY_TRACING_ENABLED} =~ [Tt][Rr][Uu][Ee] ]] && \
+  [[ "${TELEMETRY_TRACING_ENABLED,,}" == "true" ]] && \
     JAVA_OPTS+=" -javaagent:${OTEL_DIR}/opentelemetry-javaagent.jar"
 
-  [[ ${TELEMETRY_METRICS_ENABLED} =~ [Tt][Rr][Uu][Ee] ]] && \
+  [[ "${TELEMETRY_METRICS_ENABLED,,}" == "true" ]] && \
     JAVA_OPTS+=" -javaagent:${JMX_DIR}/jmx_prometheus_javaagent.jar=${TELEMETRY_METRICS_PORT}:${JMX_DIR}/config.yaml"
 
   export JAVA_OPTS
@@ -447,18 +447,28 @@ rename_geoserver_context_root() {
 }
 
 start_geoserver_service() {
-if [[ ${RUN_AS_ROOT} =~ [Ff][Aa][Ll][Ss][Ee] ]];then
-  if [[ -f ${GEOSERVER_HOME}/start.jar ]]; then
-    exec gosu "${USER_NAME}" "${GEOSERVER_HOME}"/bin/startup.sh
-  else
-    exec gosu "${USER_NAME}" /usr/local/tomcat/bin/catalina.sh run
-  fi
-else
-  if [[ -f ${GEOSERVER_HOME}/start.jar ]]; then
-    exec  "${GEOSERVER_HOME}"/bin/startup.sh
-  else
-    exec  /usr/local/tomcat/bin/catalina.sh run
-  fi
-fi
+    if [[ -f "${GEOSERVER_HOME}/start.jar" ]]; then
+        local lib_dir="${GEOSERVER_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib"
+        local jar
+        for jar in jetty-servlets.jar jetty-util.jar; do
+            if [[ ! -f "${lib_dir}/${jar}" ]]; then
+                echo "ERROR: required plugin missing: ${lib_dir}/${jar}" >&2
+                exit 1
+            fi
+        done
+    fi
 
+    if [[ "${RUN_AS_ROOT,,}" == "false" ]]; then
+        if [[ -f "${GEOSERVER_HOME}/start.jar" ]]; then
+            exec gosu "${USER_NAME}" "${GEOSERVER_HOME}/bin/startup.sh"
+        else
+            exec gosu "${USER_NAME}" /usr/local/tomcat/bin/catalina.sh run
+        fi
+    else
+        if [[ -f "${GEOSERVER_HOME}/start.jar" ]]; then
+            exec "${GEOSERVER_HOME}/bin/startup.sh"
+        else
+            exec /usr/local/tomcat/bin/catalina.sh run
+        fi
+    fi
 }
