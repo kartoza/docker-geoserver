@@ -2,6 +2,7 @@
 import requests
 from bs4 import BeautifulSoup
 import argparse
+import re
 import sys
 
 parser = argparse.ArgumentParser()
@@ -11,11 +12,7 @@ parser.add_argument(
     nargs="?",
     help="Direct URL of the community-latest directory",
 )
-parser.add_argument(
-    "snapshot_version",
-    nargs="?",
-    help="Version used in community plugin snapshot filenames, e.g. 3.0.0",
-)
+
 args = parser.parse_args()
 
 url = args.base_url or (
@@ -39,14 +36,22 @@ except requests.RequestException as error:
 
 soup = BeautifulSoup(response.content, "html.parser")
 
-plugin_list = []
+major = args.version.split(".", 1)[0]
+plugin_name_pattern = re.compile(
+    r"^geoserver-%s\.[0-9]+\.[0-9]+-SNAPSHOT-(?P<name>.+)\.zip$"
+    % re.escape(major)
+)
+plugin_names = []
 for link in soup.find_all("a"):
     href = link.get("href")
     if href and href.endswith(".zip"):
-        plugin_list.append(href.split("/")[-1])
+        filename = href.rsplit("/", 1)[-1]
+        match = plugin_name_pattern.fullmatch(filename)
+        if match:
+            plugin_names.append(match.group("name"))
 
-if not plugin_list:
-    reason = "community plugin index contained no ZIP links"
+if not plugin_names:
+    reason = "community plugin index contained no matching GeoServer snapshot ZIP links"
     with open("community_plugin_discovery_failure.txt", "w") as failure_file:
         failure_file.write("__discovery__\t%s\n" % reason)
     open("community_plugins.txt", "w").close()
@@ -56,15 +61,6 @@ if not plugin_list:
     )
     sys.exit(0)
 
-with open('community_plugins.txt.tmp', 'w') as f:
-    for plugin in plugin_list:
-        _version = args.snapshot_version or args.version.replace(".x", ".0")
-        sub_string = "geoserver-%s-SNAPSHOT-" % _version
-        plugin_file = plugin.replace("%s" % sub_string, "")
-        plugin_name = plugin_file.replace(".zip", "")
-        f.write(plugin_name + '\n')
-
-with open('community_plugins.txt.tmp', 'r') as source:
-    contents = source.read()
-with open('community_plugins.txt', 'w') as destination:
-    destination.write(contents)
+with open("community_plugins.txt", "w") as f:
+    for plugin_name in plugin_names:
+        f.write(plugin_name + "\n")

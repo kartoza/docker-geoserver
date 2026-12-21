@@ -240,6 +240,15 @@ setup_cluster() {
 ############################################
 
 setup_clustering_status() {
+  major="${GS_VERSION%%.*}"
+  local community_plugin_version
+
+  if [[ "${GS_VERSION}" =~ (${major}\.[0-9]+\.[0-9]+) ]]; then
+      community_plugin_version="${BASH_REMATCH[1]}"
+  else
+      echo "Could not extract GeoServer ${major}.x.y version from GS_VERSION=${GS_VERSION}" >&2
+      return 1
+  fi
   [[ "${CLUSTERING,,}" == "false" ]] && return
 
   ext="jms-cluster-plugin"
@@ -250,7 +259,7 @@ setup_clustering_status() {
   fi
 
   if [[ ! -f "/community_plugins/${ext}.zip" ]]; then
-    community_plugins_url="${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/geoserver-${GS_VERSION_COMMUNITY}-SNAPSHOT-${ext}.zip"
+    community_plugins_url="${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/geoserver-${community_plugin_version}-SNAPSHOT-${ext}.zip"
     download_extension "${community_plugins_url}" "${ext}" /community_plugins
   fi
 

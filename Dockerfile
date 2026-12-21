@@ -29,14 +29,13 @@ FROM ghcr.io/osgeo/gdal:ubuntu-full-${GDAL_VERSION} AS gdal-builder
 
 FROM --platform=$BUILDPLATFORM python:alpine3.20 AS geoserver-plugin-downloader
 ARG GS_VERSION=3.0.3
-ARG GS_VERSION_COMMUNITY
 ARG STABLE_PLUGIN_BASE_URL=https://sourceforge.net/projects/geoserver/files/GeoServer
 ARG COMMUNITY_EXTENSION_PLUGIN_BASE_URL=https://build.geoserver.org/geoserver/${GS_VERSION%.*}x/community-latest
 ARG WAR_URL=https://downloads.sourceforge.net/project/geoserver/GeoServer/${GS_VERSION}/geoserver-${GS_VERSION}-war.zip
 ARG LIMIT_EXT_DOWNLOAD=false
 # Empty means the latest OpenTelemetry Java agent release; set it to pin a version, e.g. v2.34.0
-ARG OTEL_VERSION=
-ARG JMX_PROMETHEUS_VERSION=1.0.1
+ARG OTEL_VERSION
+ARG JMX_PROMETHEUS_VERSION
 ARG LOG4J_VERSION=2.26.1
 
 RUN apk update && apk add curl py3-pip bash unzip jq
@@ -65,11 +64,10 @@ ARG IMAGE_VERSION
 ARG COMMUNITY_EXTENSION_PLUGIN_BASE_URL
 ARG STABLE_PLUGIN_BASE_URL
 ARG GS_VERSION
-ARG GS_VERSION_COMMUNITY
 
 ARG HTTPS_PORT=8443
 ARG TARGETARCH
-ARG TOMCAT_IMAGE_SHA=''
+ARG TOMCAT_IMAGE_SHA
 ENV DEBIAN_FRONTEND=noninteractive
 ENV OTEL_SERVICE_NAME=geoserver
 

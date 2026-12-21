@@ -108,6 +108,17 @@ setup_log4j_configuration(){
 
 # Add JMX Prometheus agent
 setup_jmx_prometheus(){
+  if [[ -z "${JMX_PROMETHEUS_VERSION:-}" ]]; then
+    JMX_PROMETHEUS_VERSION=$(curl -fsSL \
+      https://api.github.com/repos/prometheus/jmx_exporter/releases/latest \
+      | jq -r '.tag_name')
+  fi
+  if [[ -z "${JMX_PROMETHEUS_VERSION}" || \
+        "${JMX_PROMETHEUS_VERSION}" == "null" ]]; then
+    echo "Could not determine JMX Prometheus version, please set it" >&2
+    exit 1
+  fi
+
   echo "url = \"https://repo1.maven.org/maven2/io/prometheus/jmx/jmx_prometheus_javaagent/${JMX_PROMETHEUS_VERSION}/jmx_prometheus_javaagent-${JMX_PROMETHEUS_VERSION}.jar\"" >> /work/curl.cfg
   echo "output = \"/work/telemetry/jmx_prometheus_javaagent.jar\"" >> /work/curl.cfg
   echo "--fail" >> /work/curl.cfg
