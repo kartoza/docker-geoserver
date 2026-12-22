@@ -130,7 +130,7 @@ setup_jmx_prometheus(){
     exit 1
   fi
 
-  echo "url = \"https://repo1.maven.org/maven2/io/prometheus/jmx/jmx_prometheus_javaagent/${JMX_PROMETHEUS_VERSION}/jmx_prometheus_javaagent-${JMX_PROMETHEUS_VERSION}.jar\"" >> /work/curl.cfg
+  echo "url = \"https://github.com/prometheus/jmx_exporter/releases/download/${JMX_PROMETHEUS_VERSION}/jmx_prometheus_javaagent-${JMX_PROMETHEUS_VERSION}.jar\"" >> /work/curl.cfg
   echo "output = \"/work/telemetry/jmx_prometheus_javaagent.jar\"" >> /work/curl.cfg
   echo "--fail" >> /work/curl.cfg
   echo "--location" >> /work/curl.cfg
