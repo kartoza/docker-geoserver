@@ -5,7 +5,7 @@ set -eux
 
 GS_VERSION_LATEST="${GS_VERSION%.*}".x
 major="${GS_VERSION%%.*}"
-local community_plugin_version
+
 
 if [[ "${GS_VERSION}" =~ (${major}\.[0-9]+\.[0-9]+) ]]; then
       community_plugin_version="${BASH_REMATCH[1]}"
