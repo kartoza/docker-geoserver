@@ -65,11 +65,22 @@ awk '{print "url = \"'"${STABLE_PLUGIN_BASE_URL}/${GS_VERSION}"'/extensions/geos
 
 # Add in all community plugins
 setup_community_plugin_download(){
+  local plugin_list_file=/work/community_plugins/community_plugins.txt
+
+  if [[ ! -f "${plugin_list_file}" ]]; then
+    if [[ -f /work/community_plugin_discovery_failure.txt ]]; then
+      COMMUNITY_PLUGINS_FILE=/dev/null
+      return
+    fi
+    echo "Community plugin list is missing and discovery failure was not reported" >&2
+    return 1
+  fi
+
   if [ "${LIMIT_EXT_DOWNLOAD,,}" = "true" ]; then
-    head -n 5 /work/community_plugins.txt > /work/community_plugins_modified.txt
+    head -n 5 "${plugin_list_file}" > /work/community_plugins_modified.txt
     COMMUNITY_PLUGINS_FILE=/work/community_plugins_modified.txt
   else
-    COMMUNITY_PLUGINS_FILE=/work/community_plugins.txt
+    COMMUNITY_PLUGINS_FILE="${plugin_list_file}"
   fi
 }
 
@@ -194,7 +205,9 @@ download_community_plugins() {
   # Avoid waiting once per plugin when the community build server itself is
   # unreachable. HTTP errors are acceptable here; this only checks whether a
   # connection can be established.
-  if ! curl_with_retries 2 --silent --show-error --location --head \
+  if [[ "${#plugins[@]}" -eq 0 ]]; then
+    echo "No community plugins to download"
+  elif ! curl_with_retries 2 --silent --show-error --location --head \
       --connect-timeout "${connect_timeout}" \
       --max-time "${connect_timeout}" \
       --output /dev/null \

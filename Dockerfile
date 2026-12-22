@@ -130,8 +130,6 @@ COPY --from=geoserver-plugin-downloader /work/required_plugins.txt ${REQUIRED_PL
 COPY --from=geoserver-plugin-downloader /work/stable_plugins/*.zip ${STABLE_PLUGINS_DIR}/
 COPY --from=geoserver-plugin-downloader /work/community_plugins/ ${COMMUNITY_PLUGINS_DIR}/
 COPY --from=geoserver-plugin-downloader /work/geoserver_war/geoserver.* ${REQUIRED_PLUGINS_DIR}/
-COPY --from=geoserver-plugin-downloader /work/community_plugins.txt ${COMMUNITY_PLUGINS_DIR}/
-COPY --from=geoserver-plugin-downloader /work/stable_plugins.txt ${STABLE_PLUGINS_DIR}/
 COPY --from=geoserver-plugin-downloader /work/community_plugin_download_failures.txt /etc/kartoza/community_plugin_download_failures.txt
 
 # copy telemetry jars

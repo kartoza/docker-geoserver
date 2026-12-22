@@ -175,10 +175,9 @@ package_geoserver() {
 
 install_geoserver_core() {
   pushd "${CATALINA_HOME}" || exit
+
   package_geoserver
 
-  cp /build_data/stable_plugins.txt "${STABLE_PLUGINS_DIR}"
-  cp /build_data/community_plugins.txt "${COMMUNITY_PLUGINS_DIR}"
   cp /build_data/letsencrypt-tomcat.xsl "${CATALINA_HOME}/conf/ssl-tomcat.xsl"
 }
 

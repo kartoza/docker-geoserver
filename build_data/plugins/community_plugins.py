@@ -4,6 +4,7 @@ from bs4 import BeautifulSoup
 import argparse
 import re
 import sys
+from pathlib import Path
 
 parser = argparse.ArgumentParser()
 parser.add_argument("version", help="GeoServer version number, e.g. 2.23.x")
@@ -15,6 +16,12 @@ parser.add_argument(
 
 args = parser.parse_args()
 
+plugin_list_file = Path("community_plugins/community_plugins.txt")
+discovery_failure_file = Path("community_plugin_discovery_failure.txt")
+plugin_list_file.unlink(missing_ok=True)
+discovery_failure_file.unlink(missing_ok=True)
+plugin_list_file.parent.mkdir(parents=True, exist_ok=True)
+
 url = args.base_url or (
     "https://build.geoserver.org/geoserver/%s/community-latest/" % args.version
 )
@@ -25,9 +32,8 @@ try:
     response.raise_for_status()
 except requests.RequestException as error:
     reason = " ".join(str(error).splitlines())
-    with open("community_plugin_discovery_failure.txt", "w") as failure_file:
+    with discovery_failure_file.open("w") as failure_file:
         failure_file.write("__discovery__\t%s\n" % reason)
-    open("community_plugins.txt", "w").close()
     print(
         "Community plugin discovery failed; no community plugins will be bundled: %s" % reason,
         file=sys.stderr,
@@ -52,15 +58,14 @@ for link in soup.find_all("a"):
 
 if not plugin_names:
     reason = "community plugin index contained no matching GeoServer snapshot ZIP links"
-    with open("community_plugin_discovery_failure.txt", "w") as failure_file:
+    with discovery_failure_file.open("w") as failure_file:
         failure_file.write("__discovery__\t%s\n" % reason)
-    open("community_plugins.txt", "w").close()
     print(
         "Community plugin discovery failed; no community plugins will be bundled: %s" % reason,
         file=sys.stderr,
     )
     sys.exit(0)
 
-with open("community_plugins.txt", "w") as f:
+with plugin_list_file.open("w") as f:
     for plugin_name in plugin_names:
         f.write(plugin_name + "\n")
