@@ -65,11 +65,22 @@ awk '{print "url = \"'"${STABLE_PLUGIN_BASE_URL}/${GS_VERSION}"'/extensions/geos
 
 # Add in all community plugins
 setup_community_plugin_download(){
+  local plugin_list_file=/work/community_plugins/community_plugins.txt
+
+  if [[ ! -f "${plugin_list_file}" ]]; then
+    if [[ -f /work/community_plugin_discovery_failure.txt ]]; then
+      COMMUNITY_PLUGINS_FILE=/dev/null
+      return
+    fi
+    echo "Community plugin list is missing and discovery failure was not reported" >&2
+    return 1
+  fi
+
   if [ "${LIMIT_EXT_DOWNLOAD,,}" = "true" ]; then
-    head -n 5 /work/community_plugins.txt > /work/community_plugins_modified.txt
+    head -n 5 "${plugin_list_file}" > /work/community_plugins_modified.txt
     COMMUNITY_PLUGINS_FILE=/work/community_plugins_modified.txt
   else
-    COMMUNITY_PLUGINS_FILE=/work/community_plugins.txt
+    COMMUNITY_PLUGINS_FILE="${plugin_list_file}"
   fi
 }
 
@@ -108,7 +119,18 @@ setup_log4j_configuration(){
 
 # Add JMX Prometheus agent
 setup_jmx_prometheus(){
-  echo "url = \"https://repo1.maven.org/maven2/io/prometheus/jmx/jmx_prometheus_javaagent/${JMX_PROMETHEUS_VERSION}/jmx_prometheus_javaagent-${JMX_PROMETHEUS_VERSION}.jar\"" >> /work/curl.cfg
+  if [[ -z "${JMX_PROMETHEUS_VERSION:-}" ]]; then
+    JMX_PROMETHEUS_VERSION=$(curl -fsSL \
+      https://api.github.com/repos/prometheus/jmx_exporter/releases/latest \
+      | jq -r '.tag_name')
+  fi
+  if [[ -z "${JMX_PROMETHEUS_VERSION}" || \
+        "${JMX_PROMETHEUS_VERSION}" == "null" ]]; then
+    echo "Could not determine JMX Prometheus version, please set it" >&2
+    exit 1
+  fi
+
+  echo "url = \"https://github.com/prometheus/jmx_exporter/releases/download/${JMX_PROMETHEUS_VERSION}/jmx_prometheus_javaagent-${JMX_PROMETHEUS_VERSION}.jar\"" >> /work/curl.cfg
   echo "output = \"/work/telemetry/jmx_prometheus_javaagent.jar\"" >> /work/curl.cfg
   echo "--fail" >> /work/curl.cfg
   echo "--location" >> /work/curl.cfg
@@ -146,22 +168,12 @@ download_community_plugins() {
   local failure_report=/work/community_plugin_download_failures.txt
   local connect_timeout="${COMMUNITY_PLUGIN_CONNECT_TIMEOUT:-10}"
   local max_time="${COMMUNITY_PLUGIN_MAX_TIME:-300}"
-  local retries="${COMMUNITY_PLUGIN_RETRIES:-5}"
-  local version_info major
-  local community_plugin_version
-  local plugin plugin_name plugin_version url destination error_file validation_file curl_status error_message
+  local retries="${COMMUNITY_PLUGIN_RETRIES:-1}"
+  local major="${GS_VERSION%%.*}"
+  local community_index archive archive_version archive_plugin plugin plugin_name plugin_version url destination error_file validation_file curl_status error_message
   local failed_count=0
   local plugins=()
-
-  major="${GS_VERSION%%.*}"
-
-  if [[ "${GS_VERSION}" =~ (${major}\.[0-9]+\.[0-9]+) ]]; then
-      community_plugin_version="${BASH_REMATCH[1]}"
-  else
-      echo "Could not extract GeoServer ${major}.x.y version from GS_VERSION=${GS_VERSION}" >&2
-      return 1
-  fi
-
+  local community_archives=()
 
   if [[ -f /work/community_plugin_discovery_failure.txt ]]; then
     cp /work/community_plugin_discovery_failure.txt "${failure_report}"
@@ -180,24 +192,39 @@ download_community_plugins() {
     failed_count=$((failed_count + 1))
   }
 
-  # Avoid waiting once per plugin when the community build server itself is
-  # unreachable. HTTP errors are acceptable here; this only checks whether a
-  # connection can be established.
-  if ! curl_with_retries 2 --silent --show-error --location --head \
+  if [[ "${#plugins[@]}" -eq 0 ]]; then
+    echo "No community plugins to download"
+  elif ! community_index="$(curl_with_retries 2 --silent --show-error --fail --location \
       --connect-timeout "${connect_timeout}" \
-      --max-time "${connect_timeout}" \
-      --output /dev/null \
-      "${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}"; then
+      --max-time "${max_time}" \
+      "${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}")"; then
     for plugin in "${plugins[@]}"; do
       record_failure "${plugin}" "community plugin server is unreachable"
     done
   else
+    mapfile -t community_archives < <(
+      printf '%s\n' "${community_index}" |
+        grep -oE 'geoserver-[0-9]+\.[0-9]+\.[0-9]+-SNAPSHOT-[^"<>[:space:]]+\.zip' |
+        sort -u
+    )
+
     for plugin in "${plugins[@]}"; do
       plugin_name="${plugin}"
-      plugin_version="${community_plugin_version}"
-      if [[ "${plugin}" =~ ^geoserver-([0-9]+\.[0-9]+\.[0-9]+)-SNAPSHOT-(.+)$ ]]; then
-        plugin_version="${BASH_REMATCH[1]}"
-        plugin_name="${BASH_REMATCH[2]}"
+      plugin_version=""
+      for archive in "${community_archives[@]}"; do
+        if [[ "${archive}" =~ ^geoserver-(${major}\.[0-9]+\.[0-9]+)-SNAPSHOT-(.+)\.zip$ ]]; then
+          archive_version="${BASH_REMATCH[1]}"
+          archive_plugin="${BASH_REMATCH[2]}"
+          if [[ "${archive_plugin}" == "${plugin}" ]]; then
+            plugin_version="${archive_version}"
+            break
+          fi
+        fi
+      done
+
+      if [[ -z "${plugin_version}" ]]; then
+        record_failure "${plugin}" "no matching GeoServer ${major}.x snapshot archive found"
+        continue
       fi
 
       url="${COMMUNITY_EXTENSION_PLUGIN_BASE_URL}/geoserver-${plugin_version}-SNAPSHOT-${plugin_name}.zip"

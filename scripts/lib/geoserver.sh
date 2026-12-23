@@ -175,10 +175,9 @@ package_geoserver() {
 
 install_geoserver_core() {
   pushd "${CATALINA_HOME}" || exit
+
   package_geoserver
 
-  cp /build_data/stable_plugins.txt "${STABLE_PLUGINS_DIR}"
-  cp /build_data/community_plugins.txt "${COMMUNITY_PLUGINS_DIR}"
   cp /build_data/letsencrypt-tomcat.xsl "${CATALINA_HOME}/conf/ssl-tomcat.xsl"
 }
 
@@ -347,4 +346,18 @@ setup_crs_status() {
 setup_disk_quota_status() {
   export DISK_QUOTA_FREQUENCY DISK_QUOTA_SIZE
   setup_disk_quota
+}
+
+# TODO find which packages installs these ones with vulnerabilities
+fix_cve_bugs() {
+  # reported on https://github.com/kartoza/docker-geoserver/security/code-scanning/912
+  if [[ -f "${CATALINA_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib"/json-20231013.jar ]];then
+    rm "${CATALINA_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib"/json-20231013.jar
+    JSON_VERSION="${JSON_VERSION:-20261213}"
+
+    curl -fsSL \
+      "https://repo1.maven.org/maven2/org/json/json/${JSON_VERSION}/json-${JSON_VERSION}.jar" \
+      -o "${CATALINA_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib/json-${JSON_VERSION}.jar"
+  fi
+
 }
