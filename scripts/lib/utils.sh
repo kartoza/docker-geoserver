@@ -446,3 +446,9 @@ run_update_password_hook() {
   fi
 }
 
+curl_with_retries() {
+  local retries="$1"
+  shift
+
+  curl --retry "${retries}" --retry-delay 5 --retry-connrefused --progress-bar "$@"
+}
