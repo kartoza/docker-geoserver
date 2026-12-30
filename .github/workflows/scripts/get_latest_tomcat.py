@@ -1,29 +1,21 @@
+import os
 import re
-import requests
 from pathlib import Path
 
+import requests
 
-TOMCAT_REPO = "library/tomcat"
-TAG_PATTERN = re.compile(
-    r"^(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)-jdk21-temurin-noble$"
-)
 
-#TODO Update when GeoServer 3 is out which uses the tomcat 10 seies
-def version_key(v):
-    match = re.match(r"^(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)-.*$", v)
-    if not match:
-        return None
-
-    return (
-        int(match.group("major")),
-        int(match.group("minor")),
-        int(match.group("patch")),
+def get_latest_tomcat_tag(older_versions=False):
+    major = 9 if older_versions else 11
+    java_version = 17 if older_versions else 21
+    tag_pattern = re.compile(
+        rf"^{major}\.(?P<minor>\d+)\.(?P<patch>\d+)-"
+        rf"jdk{java_version}-temurin-noble$"
     )
-
-
-
-def get_latest_tomcat_tag():
-    url = "https://hub.docker.com/v2/repositories/library/tomcat/tags?page_size=100&name=11."
+    url = (
+        "https://hub.docker.com/v2/repositories/library/tomcat/tags"
+        f"?page_size=100&name={major}."
+    )
 
     latest_tag = None
     latest_version = None
@@ -35,35 +27,38 @@ def get_latest_tomcat_tag():
 
         for result in data["results"]:
             tag = result["name"]
-
-            if not tag.startswith("11."):
+            match = tag_pattern.fullmatch(tag)
+            if not match:
                 continue
 
-            # optional stricter filter
-            if "-jdk21-temurin-noble" not in tag:
-                continue
-
-            parsed = version_key(tag)
-            if not parsed:
-                continue
-
-            if latest_version is None or parsed > latest_version:
-                latest_version = parsed
+            version = (int(match.group("minor")), int(match.group("patch")))
+            if latest_version is None or version > latest_version:
+                latest_version = version
                 latest_tag = tag
 
         url = data.get("next")
 
-    return latest_tag, latest_version
+    return latest_tag
+
 
 def main():
-    tag, version = get_latest_tomcat_tag()
+    older_versions = os.getenv("OLDER_VERSIONS", "").lower() == "true"
+    tag = get_latest_tomcat_tag(older_versions)
+    if not tag:
+        major = 9 if older_versions else 11
+        java_version = 17 if older_versions else 21
+        raise RuntimeError(
+            f"Could not find a Tomcat {major} JDK {java_version} "
+            "Temurin Noble image tag."
+        )
 
-    if version:
-        print(f"Latest tomcat version in the 11 Series: {tag}")
-        github_output = Path("/github_output/github_output.txt")
+    series = "9 v2" if older_versions else "11"
+    print(f"Latest Tomcat {series} base image: {tag}")
 
-        with github_output.open("a") as f:
-            f.write(f"tomcat_version={tag}\n")
+    github_output = Path("/github_output/github_output.txt")
+    with github_output.open("a") as output:
+        output.write(f"tomcat_version={tag}\n")
+
 
 if __name__ == "__main__":
     main()
