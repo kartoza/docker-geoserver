@@ -23,7 +23,7 @@ jobs:
 
   build-geoserver-docker-image:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     if: |
       github.actor != 'dependabot[bot]' &&
       !(
@@ -64,6 +64,32 @@ jobs:
             python:${IMAGE_VERSION} \
             bash /scripts/check_tomcat_version.sh
 
+      - name: Check GeoServer v2 version
+        id: geoserver_v2_check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            -v "$PWD/.github/workflows/scripts:/scripts" \
+            -v "$GITHUB_OUTPUT:/github_output/github_output.txt" \
+            -e OLDER_VERSIONS=true \
+            python:3.12-slim \
+            bash /scripts/check_geoserver_version.sh
+
+      - name: Check Tomcat v2 version
+        id: tomcat_v2_check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            -v "$PWD/.github/workflows/scripts:/scripts" \
+            -v "$GITHUB_OUTPUT:/github_output/github_output.txt" \
+            -e OLDER_VERSIONS=true \
+            python:3.12-slim \
+            bash /scripts/check_tomcat_version.sh
+
       - name: Check Java Home path
         id: java_home_check
         shell: bash
@@ -77,6 +103,21 @@ jobs:
           echo "${JAVA_HOME}"
           echo "java_home=${JAVA_HOME}" >> $GITHUB_OUTPUT
 
+      - name: Check v2 Java Home path
+        id: java_home_v2_check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          IMAGE_VERSION="${{ steps.tomcat_v2_check.outputs.tomcat_version }}"
+          JAVA_HOME=$(
+            docker run --rm \
+              "tomcat:${IMAGE_VERSION}" \
+              sh -c 'printf "%s" "$JAVA_HOME"'
+          )
+
+          echo "java_home=${JAVA_HOME}" >> "$GITHUB_OUTPUT"
+
       - name: Check GDAL version
         id: gdal_version_check
         shell: bash
@@ -86,6 +127,19 @@ jobs:
             -v "$PWD/.github/workflows/scripts:/scripts" \
             -v "$GITHUB_OUTPUT:/github_output/github_output.txt" \
             tomcat:${IMAGE_VERSION} \
+            bash /scripts/get_gdal_version.sh
+
+      - name: Check v2 GDAL version
+        id: gdal_v2_version_check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          IMAGE_VERSION="${{ steps.tomcat_v2_check.outputs.tomcat_version }}"
+          docker run --rm \
+            -v "$PWD/.github/workflows/scripts:/scripts" \
+            -v "$GITHUB_OUTPUT:/github_output/github_output.txt" \
+            "tomcat:${IMAGE_VERSION}" \
             bash /scripts/get_gdal_version.sh
 
       - name: Tomcat Digest for image used in build
@@ -99,6 +153,22 @@ jobs:
           echo "${TOMCAT_DIGEST}"
           echo "tomcat_sha=${TOMCAT_DIGEST}" >> $GITHUB_OUTPUT
           
+      - name: Tomcat v2 Digest for image used in build
+        id: tomcat_v2_digest
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          IMAGE_VERSION="${{ steps.tomcat_v2_check.outputs.tomcat_version }}"
+          docker pull "tomcat:${IMAGE_VERSION}"
+          TOMCAT_DIGEST=$(
+            docker inspect \
+              --format='{{index .RepoDigests 0}}' \
+              "tomcat:${IMAGE_VERSION}"
+          )
+
+          echo "tomcat_sha=${TOMCAT_DIGEST}" >> "$GITHUB_OUTPUT"
+
 
       - name: Build image for production
         id: docker_build_production_image
@@ -145,11 +215,64 @@ jobs:
             type=gha,scope=prod
           cache-to: type=gha,scope=test
           target: geoserver-test
+
+      - name: Build v2 image for production
+        id: docker_build_production_image_v2
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile
+          push: false
+          load: true
+          outputs: type=docker,dest=/tmp/geoserver_production_v2.tar
+          build-args: |
+            IMAGE_VERSION=${{ steps.tomcat_v2_check.outputs.tomcat_version }}
+            JAVA_HOME=${{ steps.java_home_v2_check.outputs.java_home }}
+            GS_VERSION=${{ steps.geoserver_v2_check.outputs.version }}
+            WAR_URL=https://sourceforge.net/projects/geoserver/files/GeoServer/${{ steps.geoserver_v2_check.outputs.version }}/geoserver-${{ steps.geoserver_v2_check.outputs.version }}-war.zip
+            STABLE_PLUGIN_BASE_URL=${{ matrix.stablePluginBaseURL }}
+            GDAL_VERSION=${{ steps.gdal_v2_version_check.outputs.gdal_version }}
+            TOMCAT_IMAGE_SHA=${{ steps.tomcat_v2_digest.outputs.tomcat_sha }}
+            COMMUNITY_EXTENSION_PLUGIN_BASE_URL=https://build.geoserver.org/geoserver/${{ steps.geoserver_v2_check.outputs.major }}.${{ steps.geoserver_v2_check.outputs.minor }}.x/community-latest
+          cache-from: type=gha,scope=prod-v2
+          cache-to: type=gha,scope=prod-v2
+          target: geoserver-prod
+
+      - name: Build v2 image for testing
+        id: docker_build_testing_image_v2
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile
+          push: false
+          load: true
+          tags: kartoza/geoserver:manual-build-v2
+          outputs: type=docker,dest=/tmp/geoserver_v2.tar
+          build-args: |
+            IMAGE_VERSION=${{ steps.tomcat_v2_check.outputs.tomcat_version }}
+            JAVA_HOME=${{ steps.java_home_v2_check.outputs.java_home }}
+            GS_VERSION=${{ steps.geoserver_v2_check.outputs.version }}
+            WAR_URL=https://sourceforge.net/projects/geoserver/files/GeoServer/${{ steps.geoserver_v2_check.outputs.version }}/geoserver-${{ steps.geoserver_v2_check.outputs.version }}-war.zip
+            STABLE_PLUGIN_BASE_URL=${{ matrix.stablePluginBaseURL }}
+            GDAL_VERSION=${{ steps.gdal_v2_version_check.outputs.gdal_version }}
+            TOMCAT_IMAGE_SHA=${{ steps.tomcat_v2_digest.outputs.tomcat_sha }}
+            COMMUNITY_EXTENSION_PLUGIN_BASE_URL=https://build.geoserver.org/geoserver/${{ steps.geoserver_v2_check.outputs.major }}.${{ steps.geoserver_v2_check.outputs.minor }}.x/community-latest
+          cache-from: |
+            type=gha,scope=prod-v2
+          cache-to: type=gha,scope=test-v2
+          target: geoserver-test
+
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: kartoza-geoserver
           path: /tmp/geoserver.tar
+
+      - name: Upload v2 test image artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: kartoza-geoserver-v2
+          path: /tmp/geoserver_v2.tar
 
   scan_image:
     runs-on: ubuntu-latest
@@ -199,6 +322,9 @@ jobs:
     needs: [ build-geoserver-docker-image]
     strategy:
       matrix:
+        image_series:
+          - v3
+          - v2
         scenario:
           - gwc
           - login
@@ -213,6 +339,10 @@ jobs:
           - metrics
           - telemetry
           - upgrade
+        # This scenario uses TAG for both the old and target image versions.
+        exclude:
+          - image_series: v2
+            scenario: upgrade
     steps:
       - uses: actions/checkout@v7
       - name: Set up QEMU
@@ -243,14 +373,30 @@ jobs:
           path: /tmp/activemq.tar
 
       - uses: actions/checkout@v7
-      - name: Download Geoserver artifact
+      - name: Download v3 Geoserver artifact
+        if: matrix.image_series == 'v3'
         uses: actions/download-artifact@v8
         with:
           name: kartoza-geoserver
           path: /tmp
-      - name: Load Geoserver image
+
+      - name: Download v2 Geoserver artifact
+        if: matrix.image_series == 'v2'
+        uses: actions/download-artifact@v8
+        with:
+          name: kartoza-geoserver-v2
+          path: /tmp
+
+      - name: Load v3 Geoserver image
+        if: matrix.image_series == 'v3'
         run: |
           docker load --input /tmp/geoserver.tar
+
+      - name: Load v2 Geoserver image
+        if: matrix.image_series == 'v2'
+        run: |
+          docker load --input /tmp/geoserver_v2.tar
+
       - name: Download ActiveMQ artifact
         if: matrix.scenario == 'clustering'
         uses: actions/download-artifact@v8
@@ -262,12 +408,23 @@ jobs:
         run: |
           docker load --input /tmp/activemq.tar
       - name: Run scenario test ${{ matrix.scenario }}
+        if: matrix.scenario != 'upgrade'
         working-directory: scenario_tests/${{ matrix.scenario }}
         env:
           COMPOSE_INTERACTIVE_NO_CLI: 1
           PRINT_TEST_LOGS: 1
+          TAG: ${{ matrix.image_series == 'v2' && 'manual-build-v2' || 'manual-build' }}
         run: |
           # Use the built Docker image to run scenario tests
+          bash ./test.sh
+
+      - name: Run upgrade scenario
+        if: matrix.scenario == 'upgrade'
+        working-directory: scenario_tests/upgrade
+        env:
+          COMPOSE_INTERACTIVE_NO_CLI: 1
+          PRINT_TEST_LOGS: 1
+        run: |
           bash ./test.sh
 
   

@@ -30,7 +30,7 @@ jobs:
             -v "$PWD/.github/workflows/scripts:/scripts" \
             -v "$GITHUB_OUTPUT:/github_output/github_output.txt" \
             python:${IMAGE_VERSION} \
-            sh /scripts/check_geoserver_version.sh
+            bash /scripts/check_geoserver_version.sh
 
       - name: Check latest Tomcat version
         id: tomcat_check
@@ -41,10 +41,33 @@ jobs:
             -v "$PWD/.github/workflows/scripts:/scripts" \
             -v "$GITHUB_OUTPUT:/github_output/github_output.txt" \
             python:${IMAGE_VERSION} \
-            sh /scripts/check_tomcat_version.sh
+            bash /scripts/check_tomcat_version.sh
 
-      
-    
+      - name: Check latest GeoServer v2 version
+        id: geoserver_v2_check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            -v "$PWD/.github/workflows/scripts:/scripts" \
+            -v "$GITHUB_OUTPUT:/github_output/github_output.txt" \
+            -e OLDER_VERSIONS=true \
+            python:3.12-slim \
+            bash /scripts/check_geoserver_version.sh
+
+      - name: Check latest Tomcat v2 version
+        id: tomcat_v2_check
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            -v "$PWD/.github/workflows/scripts:/scripts" \
+            -v "$GITHUB_OUTPUT:/github_output/github_output.txt" \
+            -e OLDER_VERSIONS=true \
+            python:3.12-slim \
+            bash /scripts/check_tomcat_version.sh
 
       - name: Read published image metadata
         id: published_image
@@ -84,6 +107,75 @@ jobs:
           echo "${TOMCAT_DIGEST}"
           echo "tomcat_sha=${TOMCAT_DIGEST}" >> $GITHUB_OUTPUT
           
+      - name: Check if GeoServer v2 tag exists
+        id: check_v2_image_exists
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="${{ steps.geoserver_v2_check.outputs.version }}"
+          STATUS=$(
+            curl --silent \
+              --show-error \
+              --output /dev/null \
+              --write-out "%{http_code}" \
+              "https://hub.docker.com/v2/repositories/kartoza/geoserver/tags/${VERSION}/"
+          )
+
+          echo "Docker Hub status for v2 ${VERSION}: ${STATUS}"
+          case "${STATUS}" in
+            200)
+              echo "image_exists=true" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              echo "image_exists=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Unexpected Docker Hub response while checking v2 tag: ${STATUS}" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Read published GeoServer v2 image metadata
+        id: published_v2_image
+        if: steps.check_v2_image_exists.outputs.image_exists == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          IMAGE="kartoza/geoserver:${{ steps.geoserver_v2_check.outputs.version }}"
+          docker pull "${IMAGE}"
+          CONTAINER_ID=$(docker create "${IMAGE}")
+          trap 'docker rm -f "${CONTAINER_ID}" >/dev/null 2>&1 || true' EXIT
+          docker cp \
+            "${CONTAINER_ID}:/etc/kartoza/build_info.env" \
+            ./build_info_v2.env
+
+          VERSION_INFO=$(cat ./build_info_v2.env)
+          echo "$VERSION_INFO"
+
+          TOMCAT_VERSION=$(echo "$VERSION_INFO" | grep '^TOMCAT_VERSION=' | cut -d= -f2-)
+          TOMCAT_VERSION_DIGEST=$(echo "$VERSION_INFO" | grep '^TOMCAT_DIGEST_SHA=' | cut -d= -f2-)
+          GEOSERVER_VERSION=$(echo "$VERSION_INFO" | grep '^GEOSERVER_VERSION=' | cut -d= -f2-)
+
+          echo "TOMCAT_VERSION=$TOMCAT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "TOMCAT_VERSION_DIGEST=$TOMCAT_VERSION_DIGEST" >> "$GITHUB_OUTPUT"
+          echo "GEOSERVER_VERSION=$GEOSERVER_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Get latest v2 Tomcat digest
+        id: tomcat_v2_digest
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          IMAGE_VERSION="${{ steps.tomcat_v2_check.outputs.tomcat_version }}"
+          docker pull "tomcat:${IMAGE_VERSION}"
+          TOMCAT_DIGEST=$(
+            docker inspect \
+              --format='{{index .RepoDigests 0}}' \
+              "tomcat:${IMAGE_VERSION}"
+          )
+          echo "tomcat_sha=${TOMCAT_DIGEST}" >> "$GITHUB_OUTPUT"
 
       - name: Determine if rebuild is needed
         id: rebuild_check
@@ -101,6 +193,14 @@ jobs:
           
           PUBLISHED_TOMCAT_DIGEST="${{ steps.published_image.outputs.TOMCAT_VERSION_DIGEST }}"
           DOCKERHUB_TOMCAT_DIGEST="${{ steps.tomcat_digest_comparison.outputs.tomcat_sha }}"
+
+          V2_IMAGE_EXISTS="${{ steps.check_v2_image_exists.outputs.image_exists }}"
+          LATEST_GEOSERVER_V2="${{ steps.geoserver_v2_check.outputs.version }}"
+          PUBLISHED_GEOSERVER_V2="${{ steps.published_v2_image.outputs.GEOSERVER_VERSION }}"
+          LATEST_TOMCAT_V2="${{ steps.tomcat_v2_check.outputs.tomcat_version }}"
+          PUBLISHED_TOMCAT_V2="${{ steps.published_v2_image.outputs.TOMCAT_VERSION }}"
+          PUBLISHED_TOMCAT_V2_DIGEST="${{ steps.published_v2_image.outputs.TOMCAT_VERSION_DIGEST }}"
+          DOCKERHUB_TOMCAT_V2_DIGEST="${{ steps.tomcat_v2_digest.outputs.tomcat_sha }}"
           
 
           echo "Published GeoServer: $PUBLISHED_GEOSERVER"
@@ -126,6 +226,25 @@ jobs:
           if [ "$PUBLISHED_TOMCAT_DIGEST" != "$DOCKERHUB_TOMCAT_DIGEST" ]; then
             echo "Tomcat version changed"
             NEEDS_BUILD=true
+          fi
+
+          if [[ "$V2_IMAGE_EXISTS" != "true" ]]; then
+            echo "GeoServer v2 version tag is missing"
+            NEEDS_BUILD=true
+          else
+            echo "Published GeoServer v2: $PUBLISHED_GEOSERVER_V2"
+            echo "Latest GeoServer v2:    $LATEST_GEOSERVER_V2"
+            echo "Published Tomcat v2:    $PUBLISHED_TOMCAT_V2"
+            echo "Latest Tomcat v2:       $LATEST_TOMCAT_V2"
+            echo "Published Tomcat v2 digest: $PUBLISHED_TOMCAT_V2_DIGEST"
+            echo "Latest Tomcat v2 digest:    $DOCKERHUB_TOMCAT_V2_DIGEST"
+
+            if [[ "$PUBLISHED_GEOSERVER_V2" != "$LATEST_GEOSERVER_V2" ]] ||
+               [[ "$PUBLISHED_TOMCAT_V2" != "$LATEST_TOMCAT_V2" ]] ||
+               [[ "$PUBLISHED_TOMCAT_V2_DIGEST" != "$DOCKERHUB_TOMCAT_V2_DIGEST" ]]; then
+              echo "GeoServer v2 or its Tomcat base image changed"
+              NEEDS_BUILD=true
+            fi
           fi
 
           echo "needs_build=$NEEDS_BUILD" >> "$GITHUB_OUTPUT"
