@@ -25,7 +25,7 @@ function test_url_availability() {
   if [ -z "$2" ]; then
     USERNAME=admin
   fi
-  timeout=300
+  timeout=45
   start_time=$(date +%s)
 
   while true; do
