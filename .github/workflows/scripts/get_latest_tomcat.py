@@ -14,29 +14,26 @@ def get_latest_tomcat_tag(older_versions=False):
     )
     url = (
         "https://hub.docker.com/v2/repositories/library/tomcat/tags"
-        f"?page_size=100&name={major}."
+        f"?page_size=100&name={major}.&ordering=last_updated"
     )
+
+    response = requests.get(url, timeout=30)
+    response.raise_for_status()
+    data = response.json()
 
     latest_tag = None
     latest_version = None
 
-    while url:
-        response = requests.get(url, timeout=30)
-        response.raise_for_status()
-        data = response.json()
+    for result in data["results"]:
+        tag = result["name"]
+        match = tag_pattern.fullmatch(tag)
+        if not match:
+            continue
 
-        for result in data["results"]:
-            tag = result["name"]
-            match = tag_pattern.fullmatch(tag)
-            if not match:
-                continue
-
-            version = (int(match.group("minor")), int(match.group("patch")))
-            if latest_version is None or version > latest_version:
-                latest_version = version
-                latest_tag = tag
-
-        url = data.get("next")
+        version = (int(match.group("minor")), int(match.group("patch")))
+        if latest_version is None or version > latest_version:
+            latest_version = version
+            latest_tag = tag
 
     return latest_tag
 
