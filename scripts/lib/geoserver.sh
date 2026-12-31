@@ -348,16 +348,31 @@ setup_disk_quota_status() {
   setup_disk_quota
 }
 
-# TODO find which packages installs these ones with vulnerabilities
+# This jar is bundled with GoServer
 fix_cve_bugs() {
-  # reported on https://github.com/kartoza/docker-geoserver/security/code-scanning/912
-  if [[ -f "${CATALINA_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib"/json-20231013.jar ]];then
-    rm "${CATALINA_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib"/json-20231013.jar
-    JSON_VERSION="${JSON_VERSION:-20261213}"
 
-    curl -fsSL \
-      "https://repo1.maven.org/maven2/org/json/json/${JSON_VERSION}/json-${JSON_VERSION}.jar" \
-      -o "${CATALINA_HOME}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib/json-${JSON_VERSION}.jar"
+  local install_dir lib_dir json_version
+  install_dir="$(detect_install_dir)"
+  lib_dir="${install_dir}/webapps/${GEOSERVER_CONTEXT_ROOT}/WEB-INF/lib"
+  local vulnerable_jar="${lib_dir}/json-20231013.jar"
+  if [[ "${FIX_BUGS,,}" == "true" ]]; then
+
+    if [[ ! -f "${vulnerable_jar}" ]]; then
+          echo "[Entrypoint] No vulnerable JSON-java version found."
+          return 0
+    fi
+
+    # reported on https://github.com/kartoza/docker-geoserver/security/code-scanning/912
+    json_version="${JSON_VERSION:-20260719}"
+    curl_with_retries 2 -vfL \
+        "https://repo1.maven.org/maven2/org/json/json/${json_version}/json-${json_version}.jar" \
+        -o "/tmp/json-${json_version}.jar"
+    if [[ $? -eq 0 && -f /tmp/json-${json_version}.jar ]]; then
+
+        mv /tmp/json-${json_version}.jar ${lib_dir} || exit
+        rm -f "${vulnerable_jar}"
+    fi
   fi
 
 }
+

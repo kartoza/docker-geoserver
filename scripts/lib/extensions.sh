@@ -5,7 +5,7 @@
 ############################################
 
 download_extension() {
-  curl --progress-bar -fL \
+  curl_with_retries 5 -fL \
     -o "$3/$2.zip" "$1"
 }
 

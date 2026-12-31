@@ -608,3 +608,6 @@ if [ -z "${CHOWN_GWC_DATA_DIR}" ]; then
 fi
 
 
+if [ -z "${FIX_BUGS}" ];then
+  FIX_BUGS=false
+fi
